@@ -13,7 +13,7 @@ namespace ZenithClipper.Editor.Desktop;
 /// </summary>
 public sealed partial class EditorWindow
 {
-    bool sourceMode, sourceEditing, effectsBypassed, useProxies = true;
+    bool sourceMode, sourceEditing, effectsBypassed, useProxies;
     /// <summary>Source patching: target tracks for Insert/Overwrite (null = automatic, Guid.Empty = off).</summary>
     internal Guid? targetVideo, targetAudio;
     Guid? sourceMedia;

@@ -17,6 +17,8 @@ public sealed class MltSession : IDisposable,IAsyncDisposable
     string? directory;
     FrameRate fps=new(30,1);
     int width,height;
+    SmartRender.Plan? directPreview;
+    public string? PlaybackFfmpeg { get; set; }
     long nextDecodedFrame = -1;
     readonly CancellationTokenSource lifetime=new();
     readonly TaskCompletionSource disposal=new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -27,7 +29,9 @@ public sealed class MltSession : IDisposable,IAsyncDisposable
     public string? AudioError {get;private set;}
     public static string RuntimeVersion {get{Native.Initialize();return Marshal.PtrToStringUTF8(Native.Version())??"unknown";}}
 
-    public async Task LoadAsync(EditProject project,int previewWidth=960,CancellationToken ct=default)
+    public Task LoadAsync(EditProject project,int previewWidth=960,CancellationToken ct=default) => LoadPreviewAsync(project,previewWidth,null,ct);
+
+    public async Task LoadPreviewAsync(EditProject project,int previewWidth,FrameRate? previewRate,CancellationToken ct=default)
     {
         ThrowIfDisposed();ct.ThrowIfCancellationRequested();await PauseAsync().ConfigureAwait(false);
         await gate.WaitAsync(ct).ConfigureAwait(false);
@@ -37,11 +41,13 @@ public sealed class MltSession : IDisposable,IAsyncDisposable
             await Task.Run(()=>
             {
                 ct.ThrowIfCancellationRequested();Native.Initialize();CloseGraph();
-                var seq=MltXml.Sequence(project);fps=seq.Fps;Duration=seq.Duration;Position=0;
-                double scale=Math.Min(1,Math.Min(Math.Clamp(previewWidth,160,1920)/(double)seq.Width,1080d/seq.Height));
+                var seq=MltXml.Sequence(project);fps=previewRate ?? seq.Fps;Duration=seq.Duration == 0 ? 0 : Math.Max(1,fps.Frames(seq.Fps.Seconds(seq.Duration)));Position=0;
+                double scale=Math.Min(1, Math.Max(160, previewWidth) / (double)seq.Width);
                 width=Math.Max(2,(int)Math.Round(seq.Width*scale)&~1);height=Math.Max(2,(int)Math.Round(seq.Height*scale)&~1);
                 directory=Path.Combine(Path.GetTempPath(),"zenith-mlt-preview-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(directory);
-                string xml=Path.Combine(directory,"timeline.mlt");MltXml.Compile(project,width,height).Save(xml);
+                string xml=Path.Combine(directory,"timeline.mlt");MltXml.Compile(project,width,height,fps).Save(xml);
+                directPreview = Duration > 0 && width == seq.Width && height == seq.Height
+                    ? SmartRender.Check(project, 0, seq.Duration, out _) : null;
                 profile=Native.Profile(MltXml.ProfileText(width,height,fps));if(profile==0)throw new IOException("MLT preview profile could not be created.");
                 producer=Native.Producer(profile,"xml",xml);if(producer==0)throw new IOException("MLT could not load this sequence.");
                 Native.Set(Native.ProducerProperties(producer),"eof","pause");
@@ -72,7 +78,7 @@ public sealed class MltSession : IDisposable,IAsyncDisposable
             {
                 int format=2;
                 if(Native.Image(frame,out nint pixels,ref format,ref w,ref h,0)!=0 || pixels==0 || format!=2)throw new IOException("MLT did not provide an RGBA preview frame.");
-                if(w<1 || h<1 || w>4096 || h>4096)throw new IOException("Preview dimensions exceed the bounded image buffer.");
+                if(w<1 || h<1 || w>16384 || h>16384 || (long)w*h>67108864)throw new IOException("Preview dimensions exceed the bounded image buffer.");
                 rgba=new byte[checked(w*h*4)];Marshal.Copy(pixels,rgba,0,rgba.Length);
             }
             byte[] pcm=[];
@@ -118,9 +124,11 @@ public sealed class MltSession : IDisposable,IAsyncDisposable
                 {
                     try{audio=new();}catch(Exception ex) when(ex is IOException or DllNotFoundException){AudioError=ex.Message;}
                     long start = Position >= Duration - 1 ? 0 : Position;
+                    using var video = DirectPreviewReader.Open(PlaybackFfmpeg, directPreview, start, fps, width, height, token);
+                    bool direct = video != null;
                     double frameMs = 1000 / fps.Value;
                     double imageInterval = Math.Max(frameMs, 1000d / 30);
-                    double nextImage = 0, lastImage = 0;
+                    double nextImage = 0, lastDisplayMs = -1000;
                     var clock = Stopwatch.StartNew();
                     for(long p=start;p<Duration;p++)
                     {
@@ -128,16 +136,20 @@ public sealed class MltSession : IDisposable,IAsyncDisposable
                         double frameTime = (p - start) * frameMs;
                         // Prioritize continuous audio when decoding falls behind. Resume rendering as soon as
                         // the next scheduled image is current again, and always display the final frame.
-                        bool show = p == start || p == Duration - 1 || frameTime - lastImage >= 100 ||
+                        bool show = p == start || p == Duration - 1 || clock.Elapsed.TotalMilliseconds - lastDisplayMs >= imageInterval ||
                             (frameTime + .01 >= nextImage && clock.Elapsed.TotalMilliseconds <= frameTime + imageInterval);
+                        byte[]? pixels = direct ? video!.ReadFrame(token) : null;
+                        if (pixels is null) direct = false;
+                        if (direct) show = true;
                         await gate.WaitAsync(token).ConfigureAwait(false);PreviewFrame decoded;
-                        try{decoded=ReadFrame(p,show,audio!=null);}finally{gate.Release();}
+                        try{decoded=ReadFrame(p,show && !direct,audio!=null);
+                            if (direct) decoded = decoded with { Rgba = pixels! };}finally{gate.Release();}
                         // Backpressure leaves at most 100 ms queued before adding one bounded frame.
                         if(audio!=null){audio.Queue(decoded.AudioPcm);TrackPeak(decoded.AudioPcm);Loudness.Add(decoded.AudioPcm);}
                         if (show)
                         {
                             onFrame(decoded);
-                            lastImage = frameTime;
+                            lastDisplayMs = clock.Elapsed.TotalMilliseconds;
                             // Use time slots instead of rounding the display interval up on 120/144/165 fps clips.
                             nextImage = (Math.Floor((frameTime + .01) / imageInterval) + 1) * imageInterval;
                         }
@@ -192,7 +204,7 @@ public sealed class MltSession : IDisposable,IAsyncDisposable
             long first=Math.Clamp(options.In??0,0,seq.Duration-1),final=Math.Clamp((options.Out??seq.Duration)-1,first,seq.Duration-1);
             // The export range belongs on the producer: the avformat consumer ignores in/out, so it rendered the whole timeline.
             Native.SetInOut(outProducer,(int)first,(int)final);
-            var settings=new List<(string,string)>{("threads","2"),("real_time","-2"),("terminate_on_pause","1")};
+            var settings=new List<(string,string)>{("threads",Math.Clamp(Environment.ProcessorCount,2,8).ToString(System.Globalization.CultureInfo.InvariantCulture)),("real_time","-2"),("terminate_on_pause","1")};
             settings.AddRange(ExportPresets.Resolve(options.Preset,seq.Fps.Seconds(final-first+1),seq.Width,seq.Height));
             foreach(var (key,value) in settings)Native.Set(props,key,value);
             if(Native.Connect(consumer,Native.ProducerService(outProducer))!=0 || Native.Start(consumer)!=0)throw new IOException("MLT export could not start.");
@@ -209,7 +221,7 @@ public sealed class MltSession : IDisposable,IAsyncDisposable
             if(Volatile.Read(ref fatal)!=0 || finalPosition<final)throw new IOException("MLT could not finish encoding the complete sequence.");
             ct.ThrowIfCancellationRequested();Native.ConsumerClose(consumer);consumer=0;
             if(!File.Exists(temp) || new FileInfo(temp).Length<256)throw new IOException("MLT produced no usable export.");
-            File.Move(temp,target,false);progress?.Report(1);
+            await ExportFile.PublishAsync(temp,target,ct).ConfigureAwait(false);progress?.Report(1);
         }
         finally
         {

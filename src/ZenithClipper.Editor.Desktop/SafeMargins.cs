@@ -30,13 +30,13 @@ public sealed partial class EditorWindow
     readonly SafeMarginsOverlay safeMargins = new();
     /// <summary>Burned-in-style timecode over the program monitor (preview only).</summary>
     readonly Avalonia.Controls.TextBlock timecodeOverlay = new() { IsVisible = false, IsHitTestVisible = false, FontSize = 15, Foreground = Avalonia.Media.Brushes.White, Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromArgb(170, 0, 0, 0)), Padding = new Avalonia.Thickness(8, 3), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom, Margin = new Avalonia.Thickness(0, 0, 0, 14), FontFamily = new Avalonia.Media.FontFamily("Consolas, Menlo, monospace") };
-    int previewResolution;
+    int previewResolution = 1;
     int PreviewWidth()
     {
         int width = Sequence.Width;
         return previewResolution switch
         {
-            1 => Math.Min(1920, width),
+            1 => width,
             2 => Math.Clamp(width / 2, 160, 960),
             3 => Math.Clamp(width / 4, 160, 480),
             _ => Math.Min(width, width > 1920 || timelineFps.Value > 50 ? 640 : 960)

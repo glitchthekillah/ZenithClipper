@@ -312,7 +312,7 @@ public sealed class EditorForm : Form
         if (!on) { if (player.Playing) { player.Stop(); _ = GrabFrameAsync(); } play.Glyph = Glyphs.Play; return; }
         if (path == null || info == null) return;
         if (playhead >= outPoint - 0.05 || playhead < inPoint) playhead = inPoint;
-        var (w, h) = preview.DecodeSize();
+        var (w, h) = preview.DecodeSize(960);
         try
         {
             player.Start(settings, path, playhead, outPoint, w, h, info.Fps, SynchronizationContext.Current!, (bgra, t) =>
@@ -705,9 +705,9 @@ sealed class PreviewCanvas : Control
         Frames.Copy(bgra, frame!); Invalidate();
     }
     /// <summary>Decode size that fills the current view sharply without decoding more pixels than shown.</summary>
-    public (int, int) DecodeSize()
+    public (int, int) DecodeSize(int maxWidth = 1600)
     {
-        var r = Fit(); int w = Math.Clamp(r.Width, 160, 1600) & ~1;
+        var r = Fit(); int w = Math.Clamp(r.Width, 160, maxWidth) & ~1;
         return (w, Math.Max(2, (int)Math.Round(w * srcH / (double)srcW) & ~1));
     }
     Rectangle Fit()

@@ -1,1 +1,1 @@
-<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../ZenithClipper.Editing/ZenithClipper.Editing.csproj" /></ItemGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Compile Include="../ZenithClipper.Core/ExportFile.cs" Link="ExportFile.cs" /><ProjectReference Include="../ZenithClipper.Editing/ZenithClipper.Editing.csproj" /></ItemGroup></Project>
