@@ -187,11 +187,10 @@ sealed class PreviewPlayer : IDisposable
         Stop();
         width = Math.Max(2, width & ~1); height = Math.Max(2, height & ~1); fps = Math.Clamp(fps, 10, 30);
         var info = new ProcessStartInfo(MediaTools.FindFfmpeg(settings)) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (string arg in new[] { "-nostdin", "-hide_banner", "-loglevel", "error", "-hwaccel", "auto", "-threads", "1", "-filter_threads", "1", "-filter_complex_threads", "1", "-re", "-ss", from.ToString("0.###", CultureInfo.InvariantCulture), "-i", path,
+        foreach (string arg in new[] { "-nostdin", "-hide_banner", "-loglevel", "error", "-hwaccel", "auto", "-threads", "0", "-filter_threads", "2", "-re", "-ss", from.ToString("0.###", CultureInfo.InvariantCulture), "-i", path,
             "-t", Math.Max(0.05, until - from).ToString("0.###", CultureInfo.InvariantCulture), "-an",
             "-vf", $"fps={fps.ToString("0.###", CultureInfo.InvariantCulture)},scale={width}:{height}:flags=bilinear,format=bgra", "-f", "rawvideo", "pipe:1" }) info.ArgumentList.Add(arg);
         var p = Process.Start(info) ?? throw new IOException("Could not start FFmpeg.");
-        MediaTools.LowerPriority(p);
         process = p; var source = cts = new CancellationTokenSource(); var token = source.Token;
         _ = p.StandardError.ReadToEndAsync(token);
         int size = width * height * 4;

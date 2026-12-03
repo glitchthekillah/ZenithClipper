@@ -45,12 +45,15 @@ public sealed partial class EditorWindow
         Interlocked.Exchange(ref latestFrame, null);
     }
 
-    async Task EnsureGraphLoaded()
+    FrameRate? loadedPreviewRate;
+    async Task EnsureGraphLoaded(FrameRate? previewRate = null)
     {
         var revision = graphRevision;
-        if (loadedRevision == revision)
+        if (loadedRevision == revision && loadedPreviewRate == previewRate)
             return;
-        await engine.LoadAsync(PreviewProject(), PreviewWidth());
+        engine.PlaybackFfmpeg = FindFfmpeg();
+        await engine.LoadPreviewAsync(PreviewProject(), PreviewWidth(), previewRate);
+        loadedPreviewRate = previewRate;
         loadedRevision = revision;
     }
 
@@ -132,8 +135,9 @@ public sealed partial class EditorWindow
         preview.InvalidateVisual(); fullScreenImage?.InvalidateVisual();
         FeedScopes(frame);
         // Dropped-frame indicator: during playback a gap between consecutive frames means frames were skipped.
-        if (playing && lastPlayedFrame >= 0 && frame.Position > lastPlayedFrame + 1) droppedFrames += frame.Position - lastPlayedFrame - 1;
-        lastPlayedFrame = playing ? frame.Position : -1;
+        long displayIndex = loadedPreviewRate?.Frames(timelineFps.Seconds(frame.Position)) ?? frame.Position;
+        if (playing && lastPlayedFrame >= 0 && displayIndex > lastPlayedFrame + 1) droppedFrames += displayIndex - lastPlayedFrame - 1;
+        lastPlayedFrame = playing ? displayIndex : -1;
         UpdateDroppedIndicator();
         playhead = frame.Position;
         UpdateTime();
@@ -174,11 +178,14 @@ public sealed partial class EditorWindow
             return;
         InvalidatePreview();
         var generation = Volatile.Read(ref renderGeneration);
+        var projectRate = timelineFps;
+        FrameRate? playbackRate = projectRate.Value > 30 ? new FrameRate(30, 1) : null;
+        long projectDuration = MonitorDuration;
         await renderGate.WaitAsync();
         try
         {
-            await EnsureGraphLoaded();
-            await engine.GetFrameAsync(playhead);
+            await EnsureGraphLoaded(playbackRate);
+            await engine.GetFrameAsync(playbackRate?.Frames(projectRate.Seconds(playhead)) ?? playhead);
             if (generation != Volatile.Read(ref renderGeneration))
                 return;
             playing = true; UpdateTransportState();
@@ -186,7 +193,16 @@ public sealed partial class EditorWindow
         finally { renderGate.Release(); }
         try
         {
-            await engine.PlayAsync(frame => QueueFrame(frame, generation));
+            await engine.PlayAsync(frame =>
+            {
+                if (playbackRate is { } rate)
+                {
+                    long position = frame.Position == engine.Duration - 1 ? projectDuration - 1 :
+                        Math.Clamp(projectRate.Frames(rate.Seconds(frame.Position)), 0, projectDuration - 1);
+                    frame = frame with { Position = position };
+                }
+                QueueFrame(frame, generation);
+            });
         }
         finally { if (generation == Volatile.Read(ref renderGeneration)) playing = false; UpdateTransportState(); if (!editorClosed && engine.AudioError is { } error) status.Text = error; }
     }

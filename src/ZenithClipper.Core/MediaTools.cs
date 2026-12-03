@@ -105,6 +105,10 @@ public static class Editor
         if (copy && edit.DurationSeconds is { } duration) args.AddRange(["-t", MediaTools.Number(duration)]);
         args.AddRange(["-map", "0:v:0"]); if (!edit.Mute) args.AddRange(["-map", "0:a:0?"]);
         if (copy) args.AddRange(["-c", "copy"]);
+        else if (edit.StartSeconds == 0 && edit.CropWidth == 0 && edit.OutputWidth == 0 && edit.Speed == 1 && !edit.Mute && edit.Volume != 1)
+        {
+            args.AddRange(["-c:v", "copy", "-af", $"volume={MediaTools.Number(edit.Volume)}", "-c:a", "aac", "-b:a", "192k"]);
+        }
         else
         {
             var s = settings with { Encoder = edit.Encoder, Quality = edit.Quality };
@@ -119,7 +123,7 @@ public static class Editor
             if (!edit.Mute) args.AddRange(["-af", $"volume={MediaTools.Number(edit.Volume)},atempo={MediaTools.Number(edit.Speed)}", "-c:a", "aac", "-b:a", "192k"]);
         }
         args.AddRange(["-movflags", "+faststart", "-avoid_negative_ts", "make_zero", temp]);
-        try { await MediaTools.RunAsync(MediaTools.FindFfmpeg(settings), args, ct); File.Move(temp, edit.Output, false); }
+        try { await MediaTools.RunAsync(MediaTools.FindFfmpeg(settings), args, ct); await ExportFile.PublishAsync(temp, edit.Output, ct); }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 }
