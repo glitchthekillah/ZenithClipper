@@ -193,21 +193,10 @@ static class MediaCompatibilityChecks
                 Require(U32(movie.AsSpan(edit + 16)) == audioMs && U32(movie.AsSpan(edit + 20)) == delay, "AAC priming edit is wrong");
             }
         }
-        input.Position = input.Length - 16; input.ReadExactly(header);
-        Require(U32(header) == 16 && header.Slice(4, 4).SequenceEqual("mfro"u8), "mfra footer missing");
-        uint mfraSize = U32(header[12..]); long mfra = input.Length - mfraSize;
-        Require(mfraSize == 48 + fragments * 19, "mfra size is wrong");
-        input.Position = mfra + 8; Span<byte> tfra = stackalloc byte[24]; input.ReadExactly(tfra);
-        Require(tfra.Slice(4, 4).SequenceEqual("tfra"u8) && U32(tfra[8..]) == 0x01000000 && U32(tfra[12..]) == 1 && U32(tfra[20..]) == fragments, "tfra track/version/count is wrong");
-        Span<byte> entry = stackalloc byte[19]; ulong previousTime = 0, previousOffset = 0;
-        for (int i = 0; i < fragments; i++)
-        {
-            input.ReadExactly(entry); long next = input.Position;
-            ulong time = BinaryPrimitives.ReadUInt64BigEndian(entry), moof = BinaryPrimitives.ReadUInt64BigEndian(entry[8..]);
-            Require((i == 0 ? time == 0 : time > previousTime) && time < (ulong)videoFrames && moof > previousOffset && moof < (ulong)mfra && entry[16] == 1 && entry[17] == 1 && entry[18] == 1, "Invalid tfra random-access entry");
-            input.Position = (long)moof + 4; input.ReadExactly(header[..4]); Require(header[..4].SequenceEqual("moof"u8), "tfra offset does not point at the copied moof");
-            input.Position = next; previousTime = time; previousOffset = moof;
-        }
+        // Exports are conventional (non-fragmented) MP4 so editors such as VEGAS Pro accept them.
+        input.Position = 0; Span<byte> top = stackalloc byte[8]; var boxes = new List<string>();
+        for (long at = 0; at + 8 <= input.Length; at += U32(top)) { input.Position = at; input.ReadExactly(top); boxes.Add(Encoding.ASCII.GetString(top[4..8])); }
+        Require(string.Join(",", boxes) == "ftyp,moov,mdat", "Export must be a moov-first, non-fragmented MP4: " + string.Join(",", boxes));
     }
     static uint U32(ReadOnlySpan<byte> bytes) => BinaryPrimitives.ReadUInt32BigEndian(bytes);
     static IEnumerable<int> Children(byte[] bytes, int parent)

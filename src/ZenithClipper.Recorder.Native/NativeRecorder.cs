@@ -17,7 +17,9 @@ public sealed class NativeRecorder(Settings initialSettings) : IRecorderEngine
     public Settings Settings=>settings;
     public RecorderStatus Status()
     {
-        ReplayMetrics? metrics=null;try{metrics=replay?.Metrics;}catch(Exception ex)when(ex is IOException or ObjectDisposedException){error=ex.Message;}
+        // A status poll can race a buffer being replaced (pause/resume, audio rebuild). That is not a capture
+        // failure, so a disposed buffer just reports no metrics instead of becoming a sticky error.
+        ReplayMetrics? metrics=null;try{metrics=Volatile.Read(ref replay)?.Metrics;}catch(ObjectDisposedException){}catch(IOException ex){error=ex.Message;}
         return new(capturing,capturing?(metrics?.DurationSeconds>0?"Capturing":"Warming up"):state,error,video!=null?"NVENC native":null,metrics?.DurationSeconds??0,metrics?.TotalBytes??0,lastClip,Environment.ProcessId,notice);
     }
     public Task StartAsync(CancellationToken ct=default)=>StartAsync(ct,null);
@@ -126,7 +128,10 @@ public sealed class NativeRecorder(Settings initialSettings) : IRecorderEngine
                 }
             }
             Directory.CreateDirectory(settings.ClipDirectory);string destination=Path.Combine(settings.ClipDirectory,$"Clip-{DateTime.Now:yyyy-MM-dd-HH-mm-ss}-{Guid.NewGuid().ToString("N")[..6]}.mp4");
-            ReplayExport result=await Task.Run(()=>writer.ExportNewest(destination,duration,ct),ct);lastClip = result.Path;
+            ReplayExport result;
+            try{result=await Task.Run(()=>writer.ExportNewest(destination,duration,ct),ct);}
+            catch(ObjectDisposedException ex){throw new IOException("Recording restarted while the clip was being saved; save again.",ex);}
+            lastClip = result.Path;
             ClipSaveSound.Play(settings);
             return result.Path;
         }
@@ -157,7 +162,7 @@ public sealed class NativeRecorder(Settings initialSettings) : IRecorderEngine
         try{closing?.Dispose();}catch(Exception ex){failure??=ex;}finally{video=null;}
         if(!clear&&audio!=null)try{clear=audio.RequiresHistoryReset();}catch{clear=true;}
         try{audio?.Dispose();}catch(Exception ex){failure??=ex;}finally{audio=null;}
-        if(clear){try{replay?.Dispose();}catch(Exception ex){failure??=ex;}finally{replay=null;}}
+        if(clear){try{Interlocked.Exchange(ref replay,null)?.Dispose();}catch(Exception ex){failure??=ex;}}
         if(failure!=null)throw new IOException("Recorder cleanup failed: "+failure.Message,failure);
     }
     public async Task UpdateAsync(Settings value,CancellationToken ct)
@@ -174,6 +179,7 @@ public sealed class NativeRecorder(Settings initialSettings) : IRecorderEngine
             try
             {
                 replay?.SetRetention(value.BufferSeconds,value.MaxBufferMiB*1024*1024);
+                audio?.SetMicrophoneVolume(value.MicrophoneVolume);
                 // Per-app levels apply live. Moving between whole-system and per-app capture swaps the mixer in place;
                 // video and the replay history keep running.
                 if(audio is {} current&&(liveAudio||!current.SetVolumes(value.AppVolumes)))
@@ -193,7 +199,7 @@ public sealed class NativeRecorder(Settings initialSettings) : IRecorderEngine
     {
         if(Interlocked.Exchange(ref disposing,1)!=0)return;lifetime.Cancel();Exception? failure=null;
         try{await StopAsync();}catch(Exception ex){failure=ex;}
-        if(video==null){try{replay?.Dispose();}catch(Exception ex){failure??=ex;}finally{replay=null;}}
+        if(video==null){try{Interlocked.Exchange(ref replay,null)?.Dispose();}catch(Exception ex){failure??=ex;}}
         await saves.WaitAsync();lifecycle.Dispose();saves.Dispose();lifetime.Dispose();
         if(failure!=null)throw new IOException("Recorder disposal failed: "+failure.Message,failure);
     }

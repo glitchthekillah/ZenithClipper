@@ -154,22 +154,16 @@ using (var nearIdr = new FragmentedReplayWriter(test, new(160, 90)))
     }
     Assert(videoPackets == 331 && audioPackets == 94, "Near-IDR export lost video or fabricated AAC");
     Assert(audioEnd >= videoEnd && audioEnd - videoEnd < 1024.0 / 48000, "Previous AAC packet must cover the final tiny GOP");
-    // Verify the final moof has exactly one traf (video), while the preceding one has audio.
-    byte[] exported = File.ReadAllBytes(nearExport.Path); int lastMoof = -1;
+    // Exports are conventional MP4 for editor compatibility: ftyp, moov, then a single mdat; no fragments.
+    byte[] exported = File.ReadAllBytes(nearExport.Path); List<string> boxes = [];
     for (int offset = 0; offset + 8 <= exported.Length;)
     {
         int size = checked((int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(exported.AsSpan(offset, 4)));
-        if (exported.AsSpan(offset + 4, 4).SequenceEqual("moof"u8)) lastMoof = offset;
+        boxes.Add(System.Text.Encoding.ASCII.GetString(exported, offset + 4, 4));
         Assert(size >= 8, "Invalid exported MP4 box"); offset += size;
     }
-    int trafs = 0, moofEnd = lastMoof + checked((int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(exported.AsSpan(lastMoof, 4)));
-    for (int offset = lastMoof + 8; offset < moofEnd;)
-    {
-        if (exported.AsSpan(offset + 4, 4).SequenceEqual("traf"u8)) trafs++;
-        offset += checked((int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(exported.AsSpan(offset, 4)));
-    }
-    Assert(trafs == 1, "Final no-AAC GOP must omit the audio traf");
-    Console.WriteLine($"PASS near-IDR stop: preserved {videoPackets} video/{audioPackets} AAC packets, final moof video-only, duration={nearExport.DurationSeconds:F6}s");
+    Assert(string.Join(",", boxes) == "ftyp,moov,mdat", "Export must be a non-fragmented, moov-first MP4: " + string.Join(",", boxes));
+    Console.WriteLine($"PASS near-IDR stop: preserved {videoPackets} video/{audioPackets} AAC packets, progressive MP4, duration={nearExport.DurationSeconds:F6}s");
 }
 await MediaCompatibilityChecks.RunAll(root, test, ffmpeg, ffprobe, h264, frames, adts, packets, Run);
 
