@@ -206,12 +206,16 @@ public sealed class FragmentedReplayWriter : IDisposable
         }
         FileStream? output = null;
         bool created = false;
+        // The fragments are stitched into a staging file, then remuxed into a conventional MP4 at the
+        // requested path: fragmented MP4 is rejected by several editors (e.g. VEGAS Pro).
+        string staging = path + "." + Guid.NewGuid().ToString("N")[..8] + ".partial";
         try
         {
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
             var token = cancellation.Token;
             token.ThrowIfCancellationRequested();
-            output = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 65536);
+            if (File.Exists(path)) throw new IOException("The export file already exists.");
+            output = new FileStream(staging, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 65536);
             created = true; output.Write(init);
             byte[] buffer = new byte[65536];
             // The lease protects this immutable snapshot. Ingest/pruning continue without this lock.
@@ -235,11 +239,13 @@ public sealed class FragmentedReplayWriter : IDisposable
             PatchDurations(output, end - videoOrigin, Math.Max(0, audioEnd - timestampDelay), audio.EncoderDelaySamples - (int)timestampDelay);
             token.ThrowIfCancellationRequested();
             output.Dispose(); output = null;
+            Mp4Defragmenter.Convert(staging, path, token);
             return new(path, (end - videoOrigin) / (double)video.FramesPerSecond, checked((int)(snapshotEnd - selected)));
         }
-        catch { output?.Dispose(); if (created) File.Delete(path); throw; }
+        catch { output?.Dispose(); throw; }
         finally
         {
+            if (created) try { File.Delete(staging); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             lock (gate) { exportActive = false; exportLease = -1; Monitor.PulseAll(gate); if (!disposed && Prune()) SchedulePrune(); }
         }
     }

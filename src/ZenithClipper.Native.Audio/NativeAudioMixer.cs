@@ -18,8 +18,12 @@ public sealed class NativeAudioMixer:IDisposable
  public NativeAudioMixer(Settings settings)
  {
   this.settings=settings;exclusions=settings.ExcludedApps;volumes=settings.AppVolumes;
-  perApp=settings.CaptureAudio&&settings.NeedsPerAppAudio;
+  perApp=settings.CaptureAudio&&settings.NeedsPerAppAudio;micGain=Percent(settings.MicrophoneVolume);
  }
+ const int MicrophoneKey=-1;int micGain;
+ static int Percent(int percent)=>Math.Clamp(percent,0,200)*256/100;
+ /// <summary>Applies a new microphone level immediately (percent, 0–200).</summary>
+ public void SetMicrophoneVolume(int percent){lock(gate){micGain=Percent(percent);if(sources.ContainsKey(MicrophoneKey))gains[MicrophoneKey]=micGain;}}
  /// <summary>Whether this mixer separates apps. A level change that flips this needs a new mixer (see <see cref="SetVolumes"/>).</summary>
  public bool PerApp=>perApp;
  /// <summary>Applies new per-app levels immediately. Returns false when the new levels need the other capture mode.</summary>
@@ -30,6 +34,7 @@ public sealed class NativeAudioMixer:IDisposable
  }
  int Gain(int pid)
  {
+  if(pid==MicrophoneKey)return micGain;
   if(!perApp||!names.TryGetValue(pid,out string? name))return 256;
   return volumes.TryGetValue(AudioPolicy.Normalize(name),out int percent)?Math.Clamp(percent,0,200)*256/100:256;
  }
@@ -37,7 +42,7 @@ public sealed class NativeAudioMixer:IDisposable
  public async Task StartAsync(CancellationToken token)
  {
   if (settings.CaptureMicrophone)
-   await AddDeviceAsync(-1, true, settings.WindowsInputDevice, token);
+   await AddDeviceAsync(MicrophoneKey, true, settings.WindowsInputDevice, token);
   if (!settings.CaptureAudio) return;
   if (perApp) await RefreshAsync(token);
   else await AddDeviceAsync(Environment.ProcessId, false, settings.WindowsOutputDevice, token);
@@ -51,7 +56,7 @@ public sealed class NativeAudioMixer:IDisposable
   try
   {
    await capture.Ready.WaitAsync(TimeSpan.FromSeconds(10), token);
-   lock (gate) { sources.Add(key, (capture, ring)); gains[key] = 256; }
+   lock (gate) { sources.Add(key, (capture, ring)); gains[key] = key == MicrophoneKey ? micGain : 256; }
   }
   catch { capture.Dispose(); throw; }
  }

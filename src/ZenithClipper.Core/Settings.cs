@@ -16,6 +16,8 @@ public sealed record Settings
     public bool CaptureAudio { get; init; } = true;
     /// <summary>Mix microphone audio into newly captured clips.</summary>
     public bool CaptureMicrophone { get; init; } = true;
+    /// <summary>Microphone level in clips, in percent (0–200). Applied live.</summary>
+    public int MicrophoneVolume { get; init; } = 100;
     public string WindowsInputDevice { get; init; } = "";
     public string WindowsOutputDevice { get; init; } = "";
     public string LinuxPlaybackDevice { get; init; } = "";
@@ -49,6 +51,7 @@ public sealed record Settings
         if(WindowsCaptureBackend is not ("auto" or "desktop-duplication")) throw new ArgumentException("Unknown Windows capture backend.");
         if (string.IsNullOrWhiteSpace(ClipDirectory)) throw new ArgumentException("Choose a clip directory.");
         if (AppVolumes is null || AppVolumes.Count > 64 || AppVolumes.Any(x => string.IsNullOrWhiteSpace(x.Key) || x.Key.Length > 128 || x.Value is < 0 or > 200)) throw new ArgumentException("App volumes must be 0–200% for at most 64 apps.");
+        if (MicrophoneVolume is < 0 or > 200) throw new ArgumentException("Microphone volume must be 0–200%.");
         if (ExcludedApps is null || ExcludedApps.Length > 64 || ExcludedApps.Any(x => string.IsNullOrWhiteSpace(x) || x.Length > 128)) throw new ArgumentException("Invalid excluded app list.");
         if (LinuxVideoSize != "auto" && !System.Text.RegularExpressions.Regex.IsMatch(LinuxVideoSize, @"^\d{2,5}x\d{2,5}$")) throw new ArgumentException("Linux video size must be auto or look like 1920x1080.");
         HotkeySpec.Parse(ClipHotkey); HotkeySpec.Parse(PanelHotkey);
@@ -66,7 +69,7 @@ public static class SettingsChanges
         {
             ClipSeconds = next.ClipSeconds, BufferSeconds = next.BufferSeconds, MaxBufferMiB = next.MaxBufferMiB,
             ClipDirectory = next.ClipDirectory, ClipHotkey = next.ClipHotkey, PanelHotkey = next.PanelHotkey,
-            AutoStartCapture = next.AutoStartCapture, ClipSaveSound = next.ClipSaveSound, ClipSaveSoundId = next.ClipSaveSoundId, LinuxPlaybackDevice = next.LinuxPlaybackDevice, ExcludedApps = sameApps ? next.ExcludedApps : current.ExcludedApps, AppVolumes = next.AppVolumes,
+            AutoStartCapture = next.AutoStartCapture, ClipSaveSound = next.ClipSaveSound, ClipSaveSoundId = next.ClipSaveSoundId, LinuxPlaybackDevice = next.LinuxPlaybackDevice, ExcludedApps = sameApps ? next.ExcludedApps : current.ExcludedApps, AppVolumes = next.AppVolumes, MicrophoneVolume = next.MicrophoneVolume,
         };
         return live != next;
     }

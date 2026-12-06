@@ -381,6 +381,7 @@ public sealed class PanelForm : Form
         audioSection.Add(audio);
         audio.Changed += (_, _) => UpdateAudioApply();
         audio.VolumeChanged += () => { volumeDebounce.Stop(); volumeDebounce.Start(); };
+        audio.MicrophoneChanged += () => { volumeDebounce.Stop(); volumeDebounce.Start(); };
         volumeDebounce.Tick += async (_, _) => { volumeDebounce.Stop(); await Guard(ApplyVolumesAsync); };
         var addRow = audioSection.Add(new HRow(32));
         addRow.Add(addApp, fill: true);
@@ -457,9 +458,10 @@ public sealed class PanelForm : Form
     async Task ApplyVolumesAsync()
     {
         var volumes = new Dictionary<string, int>(audio.Volumes, StringComparer.OrdinalIgnoreCase);
-        if (volumes.Count == settings.AppVolumes.Count && volumes.All(v => settings.AppVolumes.TryGetValue(v.Key, out int old) && old == v.Value)) return;
-        var response = await EngineClient.SendAsync(new("configure", Settings: settings with { AppVolumes = volumes }));
-        settings = baseline = response.Settings ?? settings with { AppVolumes = volumes };
+        int mic = audio.MicrophoneLevel;
+        if (mic == settings.MicrophoneVolume && volumes.Count == settings.AppVolumes.Count && volumes.All(v => settings.AppVolumes.TryGetValue(v.Key, out int old) && old == v.Value)) return;
+        var response = await EngineClient.SendAsync(new("configure", Settings: settings with { AppVolumes = volumes, MicrophoneVolume = mic }));
+        settings = baseline = response.Settings ?? settings with { AppVolumes = volumes, MicrophoneVolume = mic };
         // An older recorder ignores levels it does not know about; say so instead of pretending.
         if (response.Settings is { } saved && volumes.Count > 0 && saved.AppVolumes.Count == 0)
             ShowToast("Volume levels need the updated recorder. Run scripts\\package-windows.ps1 once to rebuild it.", Banner.Tone.Warning);
@@ -820,7 +822,7 @@ public sealed class PanelForm : Form
         try { SelectPreset(lengths, settings.ClipSeconds); }
         finally { loadingSettings = false; }
         UpdateSaveText();
-        audio.SetRules(settings.ExcludedApps); audio.SetVolumes(settings.AppVolumes);
+        audio.SetRules(settings.ExcludedApps); audio.SetVolumes(settings.AppVolumes); audio.SetMicrophone(settings.CaptureMicrophone, settings.MicrophoneVolume);
         UpdateAudioApply();
         clipFolder = settings.ClipDirectory;
         meter.BufferTarget = settings.BufferSeconds;
@@ -1241,6 +1243,15 @@ sealed class AudioList : Control, IMeasured
     int hover = -1, dragging = -1;
     public event EventHandler? Changed;
     public event Action? VolumeChanged;
+    /// <summary>Raised when the microphone level row changes.</summary>
+    public event Action? MicrophoneChanged;
+    // The microphone row is pinned first. Its key cannot collide with a process name.
+    const string Mic = "\u0001microphone";
+    bool micShown; int micLevel = 100, micBeforeMute = 100;
+    public int MicrophoneLevel => micLevel;
+    public void SetMicrophone(bool shown, int level) { if (dragging >= 0) return; micShown = shown; micLevel = Math.Clamp(level, 0, 200); Refresh2(); }
+    static bool IsMic(string name) => name == Mic;
+    static string Display(string name) => IsMic(name) ? "Microphone" : name;
     public IEnumerable<string> Excluded => excluded;
     /// <summary>Levels that differ from 100%.</summary>
     public IReadOnlyDictionary<string, int> Volumes => volumes;
@@ -1254,16 +1265,18 @@ sealed class AudioList : Control, IMeasured
         playing.Clear(); playing.AddRange(list); Refresh2();
     }
     public void AddExcluded(string name) { excluded.Add(name); Refresh2(); Changed?.Invoke(this, EventArgs.Empty); }
-    IEnumerable<string> Names => playing.Concat(volumes.Keys.Concat(excluded).Where(e => !playing.Contains(e, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase)).Take(10);
+    IEnumerable<string> Names => (micShown ? [Mic] : Enumerable.Empty<string>()).Concat(AppNames).Take(11);
+    IEnumerable<string> AppNames => playing.Concat(volumes.Keys.Concat(excluded).Where(e => !playing.Contains(e, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase)).Take(10);
     int RowH => Theme.S(40);
     public int MeasureHeight(int width) => Math.Max(1, Names.Count()) * RowH;
     void Refresh2() { Parent?.PerformLayout(); Invalidate(); }
-    int Level(string name) => volumes.TryGetValue(name, out int v) ? v : 100;
+    int Level(string name) => IsMic(name) ? micLevel : volumes.TryGetValue(name, out int v) ? v : 100;
     void SetLevel(string name, int x, Rectangle slider)
     {
         int level = (int)Math.Round(Math.Clamp((x - slider.X) / (double)slider.Width, 0, 1) * 200);
         if (Math.Abs(level - 100) <= 3) level = 100; // a soft detent at 100% so "back to normal" is easy to hit
         if (level == Level(name)) return;
+        if (IsMic(name)) { micLevel = level; Invalidate(); MicrophoneChanged?.Invoke(); return; }
         if (level == 100) volumes.Remove(name); else volumes[name] = level;
         Invalidate(); VolumeChanged?.Invoke();
     }
@@ -1272,6 +1285,7 @@ sealed class AudioList : Control, IMeasured
         base.OnMouseDown(e); if (!Enabled || e.Button != MouseButtons.Left) return;
         int i = rows.FindIndex(r => r.Row.Contains(e.Location)); if (i < 0) return;
         var row = rows[i];
+        if (row.Speaker.Contains(e.Location) && IsMic(row.Name)) { if (micLevel > 0) { micBeforeMute = micLevel; micLevel = 0; } else micLevel = micBeforeMute > 0 ? micBeforeMute : 100; Invalidate(); MicrophoneChanged?.Invoke(); return; }
         if (row.Speaker.Contains(e.Location)) { if (!excluded.Remove(row.Name)) excluded.Add(row.Name); Refresh2(); Changed?.Invoke(this, EventArgs.Empty); return; }
         if (Rectangle.Inflate(row.Slider, Theme.S(6), Theme.S(8)).Contains(e.Location) && !excluded.Contains(row.Name)) { dragging = i; Capture = true; SetLevel(row.Name, e.X, row.Slider); }
     }
@@ -1288,7 +1302,8 @@ sealed class AudioList : Control, IMeasured
     {
         // Double-click a slider to reset it to 100%.
         base.OnMouseDoubleClick(e); int i = rows.FindIndex(r => Rectangle.Inflate(r.Slider, Theme.S(6), Theme.S(8)).Contains(e.Location));
-        if (i >= 0 && volumes.Remove(rows[i].Name)) { Invalidate(); VolumeChanged?.Invoke(); }
+        if (i >= 0 && IsMic(rows[i].Name) && micLevel != 100) { micLevel = 100; Invalidate(); MicrophoneChanged?.Invoke(); }
+        else if (i >= 0 && volumes.Remove(rows[i].Name)) { Invalidate(); VolumeChanged?.Invoke(); }
     }
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -1298,7 +1313,7 @@ sealed class AudioList : Control, IMeasured
         int speakerW = Theme.S(28), pctW = Theme.S(40), sliderW = Math.Clamp(Width / 3, Theme.S(90), Theme.S(140));
         for (int i = 0, y = 0; i < names.Count; i++, y += RowH)
         {
-            string name = names[i]; bool off = excluded.Contains(name); int level = Level(name);
+            string name = names[i]; bool off = IsMic(name) ? micLevel == 0 : excluded.Contains(name); int level = Level(name);
             var row = new Rectangle(0, y, Width, RowH);
             // Keep the hover pill inside the control: inflating past the edges got clipped into a square, off-centre block.
             if (i == hover || i == dragging) Theme.Fill(g, new RectangleF(0.5f, y + Theme.S(2f), Width - 1f, RowH - Theme.S(4f)), Theme.S(6f), Theme.Hover);
@@ -1313,13 +1328,13 @@ sealed class AudioList : Control, IMeasured
             else
             {
                 Theme.Fill(g, icon, Theme.S(4f), Theme.Alpha(Theme.Line, off ? 120 : 255));
-                Theme.Label(g, name[..1].ToUpperInvariant(), Theme.Caption, off ? Theme.Faint : Theme.Text, icon, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                Theme.Label(g, Display(name)[..1].ToUpperInvariant(), Theme.Caption, off ? Theme.Faint : Theme.Text, icon, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
             var speaker = new Rectangle(Width - speakerW, mid - speakerW / 2, speakerW, speakerW);
             var pct = new Rectangle(speaker.X - Theme.S(4) - pctW, y, pctW, RowH);
             var slider = new Rectangle(pct.X - Theme.S(10) - sliderW, mid - Theme.S(2), sliderW, Theme.S(4));
             int tx = icon.Right + Theme.S(10);
-            Theme.Label(g, name, Theme.Body, off ? Theme.Faint : Theme.Text, new Rectangle(tx, y, slider.X - Theme.S(12) - tx, RowH));
+            Theme.Label(g, Display(name), Theme.Body, off ? Theme.Faint : Theme.Text, new Rectangle(tx, y, slider.X - Theme.S(12) - tx, RowH));
             // Track, fill up to the level, a tick at 100%, and the knob.
             Theme.Fill(g, slider, Theme.S(2f), Theme.Line);
             float frac = level / 200f, knobX = slider.X + slider.Width * frac;
