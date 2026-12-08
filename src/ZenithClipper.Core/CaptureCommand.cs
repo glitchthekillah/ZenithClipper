@@ -25,19 +25,20 @@ public static class CaptureCommand
         else if (!amfGraph && platform == "windows") args.AddRange(["-f", "lavfi", "-i", $"ddagrab=output_idx={s.Monitor}:framerate={fps}:draw_mouse=1"]);
         // Mac: the ScreenCaptureKit helper writes paced NV12 frames, already scaled, to our stdin.
         else if (platform == "mac") args.AddRange(["-thread_queue_size", "64", "-f", "rawvideo", "-pix_fmt", "nv12", "-video_size", s.LinuxVideoSize, "-framerate", $"{fps}", "-i", "pipe:0"]);
-        else if (!amfGraph && wayland) args.AddRange(["-thread_queue_size", "64", "-f", "matroska", "-i", "pipe:0"]);
+        else if (!amfGraph && wayland) args.AddRange(["-f", "matroska", "-i", "pipe:0"]);
         else if (!amfGraph)
         {
             // Follow the session's display (many distros run the desktop on :1) and, by default, record the whole screen
             // at whatever size it is; x11grab sizes itself to the screen when no -video_size is given.
             string display = string.IsNullOrWhiteSpace(s.LinuxDisplay) ? Environment.GetEnvironmentVariable("DISPLAY") is { Length: > 0 } d ? d : ":0" : s.LinuxDisplay;
-            args.AddRange(["-thread_queue_size", "64", "-f", "x11grab", "-framerate", $"{fps}"]);
+            // No -thread_queue_size here: FFmpeg 8 (Arch, CachyOS, Fedora) only takes it on outputs and refuses to start
+            args.AddRange(["-f", "x11grab", "-framerate", $"{fps}"]);
             if (s.LinuxVideoSize != "auto") args.AddRange(["-video_size", s.LinuxVideoSize]);
             args.AddRange(["-i", display]);
         }
         foreach (var audioSource in audioSources)
         {
-            args.AddRange(["-thread_queue_size", "128"]);
+            if (platform != "linux") args.AddRange(["-thread_queue_size", "128"]);
             if (platform == "windows") args.AddRange(["-probesize", "32", "-analyzeduration", "0", "-f", "s16le", "-ar", "48000", "-ac", "2", "-channel_layout", "stereo", "-i", audioSource]);
             else if (platform == "mac" && audioSource.StartsWith(':')) args.AddRange(["-f", "avfoundation", "-i", audioSource]);
             else if (platform == "mac") args.AddRange(["-f", "s16le", "-ar", "48000", "-ac", "2", "-i", audioSource]);
