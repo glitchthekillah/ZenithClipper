@@ -124,7 +124,7 @@ public sealed unsafe class NativeVideoRecorder : IDisposable
             nativeState.DangerousAddRef(ref lease); state = (NativeState*)nativeState.DangerousGetHandle(); callbackHandle = GCHandle.Alloc(this);
             NativeConfig config = new() { Monitor = monitor, SourceWidth = (uint)SourceWidth, SourceHeight = (uint)SourceHeight,
                 Width = (uint)Width, Height = (uint)Height, Fps = (uint)FrameRate, Qp = (uint)configuration.Quantizer,
-                Buffers = (uint)configuration.FramePoolBuffers, Nv12 = configuration.UseNv12Input ? 1u : 0u };
+                Buffers = (uint)configuration.FramePoolBuffers, Nv12 = configuration.UseNv12Input ? 1u : 0u, Window = configuration.Window };
             byte* error = stackalloc byte[2048]; error[0] = 0;
             fixed (char* output = configuration.OutputPath)
             {
@@ -185,7 +185,7 @@ public sealed unsafe class NativeVideoRecorder : IDisposable
     }
     internal int TestControlFlags { get { bool lease = false; try { nativeState.DangerousAddRef(ref lease); return Volatile.Read(ref ((NativeState*)nativeState.DangerousGetHandle())->ControlFlags); } finally { if (lease) nativeState.DangerousRelease(); } } }
     internal void ReleaseTestWorker() { bool lease = false; try { nativeState.DangerousAddRef(ref lease); Interlocked.Or(ref ((NativeState*)nativeState.DangerousGetHandle())->ControlFlags, 1); } finally { if (lease) nativeState.DangerousRelease(); } }
-    [StructLayout(LayoutKind.Sequential)] private struct NativeConfig { public nint Monitor; public uint SourceWidth, SourceHeight, Width, Height, Fps, Qp, Buffers, Nv12; public char* Output; }
+    [StructLayout(LayoutKind.Sequential)] private struct NativeConfig { public nint Monitor; public uint SourceWidth, SourceHeight, Width, Height, Fps, Qp, Buffers, Nv12; public char* Output; public nint Window; }
     [StructLayout(LayoutKind.Sequential)] private struct NativeState { public int Stopping, ControlFlags; public long Encoded, Captured, Repeated, Missed, Bytes, ElapsedQpc; public int FakeAlive, FakeDestroyed; }
     private sealed class NativeStateHandle : SafeHandle
     {

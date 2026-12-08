@@ -51,6 +51,7 @@ internal sealed class SettingsJsonConverter : JsonConverter<Settings>
                 else if(name.Equals("OutputWidth", options.PropertyNameCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) result = result with { OutputWidth = reader.GetInt32() };
                 else if(name.Equals("Quality", options.PropertyNameCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) result = result with { Quality = reader.GetInt32() };
                 else if(name.Equals("Encoder", options.PropertyNameCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) result = result with { Encoder = reader.GetString()! };
+                else if(name.Equals(nameof(Settings.CaptureApp), options.PropertyNameCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) result = result with { CaptureApp = reader.GetString() ?? "" };
                 else if(name.Equals("Monitor", options.PropertyNameCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) result = result with { Monitor = reader.GetInt32() };
                 else if(name.Equals("WindowsCaptureBackend", options.PropertyNameCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) result = result with { WindowsCaptureBackend = reader.GetString()! };
                 else if(name.Equals("CaptureAudio", options.PropertyNameCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) result = result with { CaptureAudio = reader.GetBoolean() };
@@ -94,6 +95,7 @@ internal sealed class SettingsJsonConverter : JsonConverter<Settings>
         writer.WriteNumber(options.PropertyNamingPolicy?.ConvertName("Quality") ?? "Quality", value.Quality);
         writer.WriteString(options.PropertyNamingPolicy?.ConvertName("Encoder") ?? "Encoder", value.Encoder);
         writer.WriteNumber(options.PropertyNamingPolicy?.ConvertName("Monitor") ?? "Monitor", value.Monitor);
+        writer.WriteString(options.PropertyNamingPolicy?.ConvertName(nameof(Settings.CaptureApp)) ?? nameof(Settings.CaptureApp), value.CaptureApp);
         writer.WriteString(options.PropertyNamingPolicy?.ConvertName("WindowsCaptureBackend") ?? "WindowsCaptureBackend", value.WindowsCaptureBackend);
         writer.WriteBoolean(options.PropertyNamingPolicy?.ConvertName("CaptureAudio") ?? "CaptureAudio", value.CaptureAudio);
         writer.WriteBoolean(options.PropertyNamingPolicy?.ConvertName("CaptureMicrophone") ?? "CaptureMicrophone", value.CaptureMicrophone);
