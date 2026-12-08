@@ -13,6 +13,8 @@ static class Program
         if (probeIndex >= 0 && probeIndex + 1 < args.Length) PanelStartupProbe.Configure(args[probeIndex + 1], args.Contains("--probe-eager-baseline"));
         PanelStartupProbe.Mark("main");
         ApplicationConfiguration.Initialize();
+        CrashReports.Install("panel");
+        Application.ThreadException += (_, e) => CrashReports.Record(e.Exception, "panel", "crash");
         PanelStartupProbe.Mark("application_configured");
         if (PanelStartupProbe.Enabled) { PanelStartupProbe.Run(); return; }
         try
@@ -33,10 +35,10 @@ static class Program
                 ShowWindowAsync(window, 9); SetForegroundWindow(window);
                 return;
             }
-            if (!editor) Startup.EnsureDefault();
+            if (!editor) { Startup.EnsureDefault(); ReportPrompt.Offer(); }
             Application.Run(editor ? new EditorForm(args.Skip(1).FirstOrDefault()) : new PanelForm());
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "ZenithClipper", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        catch (Exception ex) { CrashReports.Record(ex, "panel", "crash"); MessageBox.Show(ex.Message, "ZenithClipper", MessageBoxButtons.OK, MessageBoxIcon.Error); }
     }
     static void SendPath(nint window, string file)
     {

@@ -49,8 +49,25 @@ static class LinuxUi
         Console.Error.WriteLine("ZenithClipper needs zenity or kdialog for its controls. Install one with your package manager.");
         return null;
     }
+    /// <summary>Problems saved since last time: ask whether to send them (anonymous; see CrashReports)</summary>
+    static async Task OfferReportsAsync()
+    {
+        var pending = CrashReports.Pending(); if (pending.Length == 0 || CrashReports.Choice == "never") return;
+        string first = CrashReports.Describe(pending[0]);
+        string summary = System.Text.Json.Nodes.JsonNode.Parse(first)?["message"]?.ToString() ?? "a problem";
+        var pick = await Dialog("--list", "--title=ZenithClipper", "--width=520", "--height=320",
+            $"--text=ZenithClipper ran into {(pending.Length == 1 ? "a problem" : pending.Length + " problems")}:\n{summary}\n\nSend an anonymous report so it gets fixed? It includes the error, the version, recent engine log lines and your specs. Never your account, name or files.",
+            "--column=Choice", "Send report", "Don't send", "Always send without asking", "Never ask again");
+        if (pick is null) return;
+        if (pick.StartsWith("Never", StringComparison.Ordinal)) { CrashReports.Choice = "never"; foreach (var f in pending) CrashReports.Discard(f); return; }
+        if (pick.StartsWith("Don't", StringComparison.Ordinal)) { foreach (var f in pending) CrashReports.Discard(f); return; }
+        if (pick.StartsWith("Always", StringComparison.Ordinal)) CrashReports.Choice = "always";
+        foreach (var f in pending) await CrashReports.SendAndDeleteAsync(f);
+    }
+
     public static async Task ShowAsync(string command, string[] args)
     {
+        await OfferReportsAsync();
         if (command == "editor") { if(!EditorLauncher.Launch(args.FirstOrDefault()))await EditAsync(args.FirstOrDefault()); return; }
         try { await Control.SendAsync(new("status")); }
         catch (Exception ex) when (ex is IOException or TimeoutException)

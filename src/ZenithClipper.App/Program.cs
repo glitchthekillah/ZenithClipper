@@ -2,6 +2,7 @@ using ZenithClipper;
 using System.Diagnostics;
 using System.Text.Json;
 
+CrashReports.Install(args.FirstOrDefault() ?? "panel");
 try
 {
     string command = args.FirstOrDefault() ?? "panel";
@@ -51,7 +52,7 @@ try
     var response = await Control.SendAsync(request); Console.WriteLine(JsonSerializer.Serialize(response, AppPaths.Json));
     return response.Ok ? 0 : 1;
 }
-catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
+catch (Exception ex) { Console.Error.WriteLine(ex.Message); CrashReports.Record(ex, args.FirstOrDefault() ?? "panel", "crash"); return 1; }
 
 static async Task<int> RunDaemon(bool allowCompatibilityFallback)
 {
@@ -73,7 +74,7 @@ static async Task<int> RunDaemon(bool allowCompatibilityFallback)
             string log = Path.Combine(AppPaths.Root, "engine.log");
             try { if (File.Exists(log) && new FileInfo(log).Length > 1024 * 1024) File.Move(log, log + ".old", true); File.AppendAllText(log, $"{DateTimeOffset.Now:O} {message}\n"); } catch (IOException) { }
         }
-        void Save() => _ = Task.Run(async () => { try { Log("Saved: " + await recorder.SaveAsync(ct: shutdown.Token)); } catch (Exception ex) { Log("Save failed: " + ex.Message); } });
+        void Save() => _ = Task.Run(async () => { try { Log("Saved: " + await recorder.SaveAsync(ct: shutdown.Token)); } catch (Exception ex) { Log("Save failed: " + ex.Message); if (ex is not OperationCanceledException) CrashReports.Record(ex, "engine", "error", "Save failed: " + ex.Message); } });
         void Panel() { try { var info = PanelLauncher.Create(AppContext.BaseDirectory, Environment.ProcessPath!, OperatingSystem.IsWindows()); Process.Start(info); } catch (Exception ex) { Log(ex.Message); } }
         GlobalHotkeys? hotkeys = new(settings, Save, Panel);
         if (hotkeys.Error != null) Log(hotkeys.Error);
@@ -84,7 +85,7 @@ static async Task<int> RunDaemon(bool allowCompatibilityFallback)
         Log($"Engine started. Data={AppPaths.Root}; Pipe={Control.PipeName}");
         try
         {
-            if (settings.AutoStartCapture) { try { await recorder.StartAsync(shutdown.Token); } catch (Exception ex) { Log("Capture failed: " + ex.Message); } }
+            if (settings.AutoStartCapture) { try { await recorder.StartAsync(shutdown.Token); } catch (Exception ex) { Log("Capture failed: " + ex.Message); CrashReports.Record(ex, "engine", "error", "Capture failed: " + ex.Message); } }
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
             string? lastError = null, lastNotice = null;
             while (await timer.WaitForNextTickAsync(shutdown.Token))
