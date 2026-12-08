@@ -21,6 +21,7 @@ struct Encoder;
 extern "C" int __cdecl nc_create_format(ID3D11Device*,unsigned,unsigned,unsigned,unsigned,const wchar_t*,unsigned,Encoder**);
 extern "C" int __cdecl nc_configure_resize(Encoder*,unsigned,unsigned);
 extern "C" int __cdecl nc_copy_surface(Encoder*,IUnknown*);
+extern "C" int __cdecl nc_copy_texture(Encoder*,ID3D11Texture2D*);
 extern "C" int __cdecl nc_encode(Encoder*,unsigned long long);
 extern "C" void __cdecl nc_request_idr(Encoder*);
 extern "C" int __cdecl nc_flush(Encoder*);
@@ -102,13 +103,31 @@ struct Capture {
     GraphicsCaptureSession session{nullptr};
     Encoded encoder;
     Timer timer;
+    // Window mode: the app's window can be any size and can change size, so each frame is centred on a black
+    // canvas the size of the display, which is what the encoder was set up for.
+    com_ptr<ID3D11Texture2D> canvas; com_ptr<ID3D11RenderTargetView> canvasView; winrt::Windows::Graphics::SizeInt32 poolSize{};
     ~Capture() {
         // Close capture producers while all their dependencies still exist. Destructors then Release.
         if(session) { try { session.Close(); } catch(...) {} }
         if(pool) { try { pool.Close(); } catch(...) {} }
         if(projected) { try { projected.Close(); } catch(...) {} }
     }
+    void copyWindow(Direct3D11CaptureFrame const& frame,const WgcConfig& config) {
+        auto size=frame.ContentSize();
+        if(size.Width<=0||size.Height<=0) return;
+        // A resized window: rebuild the pool at its new size (this frame is still valid and is drawn below)
+        if(size.Width!=poolSize.Width||size.Height!=poolSize.Height) { poolSize=size; pool.Recreate(projected,DirectXPixelFormat::B8G8R8A8UIntNormalized,config.buffers,size); }
+        com_ptr<ID3D11Texture2D> source;
+        check_hresult(frame.Surface().as<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>()->GetInterface(__uuidof(ID3D11Texture2D),source.put_void()));
+        const float black[4]={0,0,0,1}; context->ClearRenderTargetView(canvasView.get(),black);
+        UINT w=std::min<UINT>(static_cast<UINT>(size.Width),config.sourceWidth), h=std::min<UINT>(static_cast<UINT>(size.Height),config.sourceHeight);
+        UINT sx=(static_cast<UINT>(size.Width)-w)/2, sy=(static_cast<UINT>(size.Height)-h)/2;   // a window bigger than the display keeps its middle
+        D3D11_BOX box{sx,sy,0,sx+w,sy+h,1};
+        context->CopySubresourceRegion(canvas.get(),0,(config.sourceWidth-w)/2,(config.sourceHeight-h)/2,0,source.get(),0,&box);
+        check_nc(nc_copy_texture(encoder.value,canvas.get()));
+    }
     void copy(Direct3D11CaptureFrame const& frame,const WgcConfig& config) {
+        if(config.window) { copyWindow(frame,config); return; }
         auto size=frame.ContentSize();
         if(size.Width!=static_cast<int>(config.sourceWidth)||size.Height!=static_cast<int>(config.sourceHeight))
             throw std::runtime_error("Display size changed during capture; resume to rebuild capture.");
@@ -131,10 +150,17 @@ struct Capture {
         check_hresult(CreateDirect3D11DeviceFromDXGIDevice(device.as<IDXGIDevice>().get(),inspectable.put()));
         projected=inspectable.as<IDirect3DDevice>();
         auto interop=get_activation_factory<GraphicsCaptureItem,IGraphicsCaptureItemInterop>();
-        check_hresult(interop->CreateForMonitor(config.monitor,guid_of<GraphicsCaptureItem>(),put_abi(item)));
+        if(config.window) {
+            check_hresult(interop->CreateForWindow(config.window,guid_of<GraphicsCaptureItem>(),put_abi(item)));
+            D3D11_TEXTURE2D_DESC desc{config.sourceWidth,config.sourceHeight,1,1,DXGI_FORMAT_B8G8R8A8_UNORM,{1,0},D3D11_USAGE_DEFAULT,D3D11_BIND_RENDER_TARGET|D3D11_BIND_SHADER_RESOURCE,0,0};
+            check_hresult(device->CreateTexture2D(&desc,nullptr,canvas.put()));
+            check_hresult(device->CreateRenderTargetView(canvas.get(),nullptr,canvasView.put()));
+        } else check_hresult(interop->CreateForMonitor(config.monitor,guid_of<GraphicsCaptureItem>(),put_abi(item)));
         auto size=item.Size();
-        if(size.Width!=static_cast<int>(config.sourceWidth)||size.Height!=static_cast<int>(config.sourceHeight))
+        if(!config.window&&(size.Width!=static_cast<int>(config.sourceWidth)||size.Height!=static_cast<int>(config.sourceHeight)))
             throw std::runtime_error("Display configuration changed before capture started.");
+        if(config.window&&(size.Width<=0||size.Height<=0)) size={static_cast<int>(config.sourceWidth),static_cast<int>(config.sourceHeight)};
+        poolSize=size;
         check_nc(nc_create_format(device.get(),config.width,config.height,config.fps,config.qp,config.output,config.nv12,&encoder.value));
         encoder.ready=true;
         if(config.nv12||config.width!=config.sourceWidth||config.height!=config.sourceHeight)

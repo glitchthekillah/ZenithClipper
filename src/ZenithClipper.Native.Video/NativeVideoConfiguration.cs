@@ -3,6 +3,8 @@ namespace ZenithClipper.Native.Video;
 public sealed record NativeVideoConfiguration
 {
     public int MonitorIndex { get; init; }
+    /// <summary>Non-zero: record only this window (an app's top-level window), centred on a frame the size of the display.</summary>
+    public nint Window { get; init; }
     public int FrameRate { get; init; }
     public int Quantizer { get; init; } = 20;
     public int FramePoolBuffers { get; init; } = 1;

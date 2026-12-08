@@ -9,6 +9,7 @@ struct WgcConfig {
     HMONITOR monitor;
     uint32_t sourceWidth, sourceHeight, width, height, fps, qp, buffers, nv12;
     const wchar_t* output;
+    HWND window;   // non-null: record only this app window (centred on a sourceWidth x sourceHeight frame)
 };
 // Shared only while the native call is active. Interlocked access on both sides.
 struct WgcState {
@@ -17,7 +18,7 @@ struct WgcState {
     volatile LONG64 encoded, captured, repeated, missed, bytes, elapsedQpc;
     volatile LONG fakeAlive, fakeDestroyed;
 };
-static_assert(sizeof(void*)==8 && sizeof(WgcConfig)==48, "Native WGC bridge requires x64 ABI.");
+static_assert(sizeof(void*)==8 && sizeof(WgcConfig)==56, "Native WGC bridge requires x64 ABI.");
 static_assert(sizeof(WgcState)==64 && offsetof(WgcState,encoded)==8 && offsetof(WgcState,fakeAlive)==56, "Unexpected WGC state layout.");
 using WgcPacket = int(__cdecl*)(void*, const void*, unsigned, unsigned long long, unsigned);
 // Event 1: first source frame copied; event 2: encoder flushed, before native COM teardown.

@@ -13,6 +13,8 @@ public sealed class NativeRecorder(Settings initialSettings) : IRecorderEngine
     readonly object startupGate=new();readonly HashSet<CancellationTokenSource> starts=[];long stopGeneration;bool desiredRunning;
     NativeVideoRecorder? video;NativeAudioMixer? audio;FragmentedReplayWriter? replay;
     AacEncoder? aac;readonly byte[] pcm=new byte[3840];long audioSamples,lastFrame=-1;
+    bool LookAgain(){long now=Environment.TickCount64;if(now-lastLook<3000)return false;lastLook=now;return true;}
+    nint window; long lastLook; // the app window being recorded (0: whole screen), and when we last looked for it
     Settings settings=initialSettings;volatile string state="Paused";volatile string? error,lastClip,notice;volatile bool capturing;
     public Settings Settings=>settings;
     public RecorderStatus Status()
@@ -37,7 +39,10 @@ public sealed class NativeRecorder(Settings initialSettings) : IRecorderEngine
                 if(settings.Encoder is not ("auto" or "nvenc"))throw new PlatformNotSupportedException("The low-memory native recorder requires Auto or NVIDIA encoding.");
                 if(settings.WindowsCaptureBackend!="auto")throw new PlatformNotSupportedException("The native recorder requires the Auto Windows capture backend.");
                 if(!OperatingSystem.IsWindowsVersionAtLeast(10,0,20348))throw new PlatformNotSupportedException("Native app-audio capture requires Windows build 20348 or newer.");
-                video=new(new NativeVideoConfiguration{MonitorIndex=settings.Monitor,FrameRate=settings.Fps,Quantizer=settings.Quality,OutputWidth=settings.OutputWidth,UseNv12Input=true},OnVideo);
+                // One app instead of the whole screen: its window if it's open, otherwise the screen until it opens
+                window=CaptureWindows.Find(settings.CaptureApp);
+                if(settings.CaptureApp.Length>0)notice=window!=0?$"Recording only {settings.CaptureApp}.":$"{settings.CaptureApp} isn't open, so the whole screen is recorded until it is.";
+                video=new(new NativeVideoConfiguration{MonitorIndex=settings.Monitor,FrameRate=settings.Fps,Quantizer=settings.Quality,OutputWidth=settings.OutputWidth,UseNv12Input=true,Window=window},OnVideo);
                 replay=null;
                 lastFrame=-1;audioSamples=0;aac=null;
                 if(settings.CaptureAudio || settings.CaptureMicrophone){audio=new(settings);await audio.StartAsync(token.Token);}
@@ -90,6 +95,9 @@ public sealed class NativeRecorder(Settings initialSettings) : IRecorderEngine
             if(video==null)return;
             if(video.Fault!=null||audio?.Faulted==true){error=video.Fault?.Message??"Audio capture ended; resume to retry.";StopInternal(false);state="Error";return;}
             if(audio!=null&&await audio.RefreshAsync(ct)){StopInternal(true);state="Audio app changed; rebuilding safe buffer";notice="An excluded app entered a captured tree. Previous history was cleared.";restart=true;return;}
+            // Recording one app: switch to its window when it opens, and back to the screen when it closes
+            if(settings.CaptureApp.Length>0&&(window==0?LookAgain()&&CaptureWindows.Find(settings.CaptureApp)!=0:!CaptureWindows.Alive(window)))
+            {StopInternal(true);state=window==0?$"{settings.CaptureApp} opened; switching to it":$"{settings.CaptureApp} closed; recording the screen";restart=true;return;}
             var drive=new DriveInfo(Path.GetPathRoot(Path.GetFullPath(AppPaths.Buffer))!);if(drive.AvailableFreeSpace<128L*1024*1024){error="Low free disk space; recording stopped.";StopInternal(false);state="Error";}
         }
         catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException or NotSupportedException)

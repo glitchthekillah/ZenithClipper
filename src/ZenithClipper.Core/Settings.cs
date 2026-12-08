@@ -12,6 +12,9 @@ public sealed record Settings
     public int Quality { get; init; } = 20;
     public string Encoder { get; init; } = "auto";
     public int Monitor { get; init; }
+    /// <summary>Record only this app's window (its process name, like "VALORANT-Win64-Shipping"); empty records the whole screen.
+    /// Audio still comes from every app. If the app isn't open, the whole screen is recorded until it is.</summary>
+    public string CaptureApp { get; init; } = "";
     public string WindowsCaptureBackend { get; init; } = "auto";
     public bool CaptureAudio { get; init; } = true;
     /// <summary>Mix microphone audio into newly captured clips.</summary>
@@ -47,6 +50,7 @@ public sealed record Settings
         if (Fps is < 0 or > 1000 || Fps == 1) throw new ArgumentException("FPS must be 0 (display refresh) or 2–1000.");
         if (OutputWidth < 0 || OutputWidth > 16384 || OutputWidth % 2 != 0) throw new ArgumentException("Output width must be 0 (native) or an even number up to 16384.");
         if (Quality is < 0 or > 51 || Monitor is < 0 or > 32) throw new ArgumentException("Invalid quality or monitor index.");
+        if (CaptureApp.Length > 128 || CaptureApp.IndexOfAny(['\\', '/', ':']) >= 0) throw new ArgumentException("Invalid app to record.");
         if (!new[] { "auto", "nvenc", "qsv", "amf", "vaapi", "videotoolbox", "software" }.Contains(Encoder)) throw new ArgumentException("Unknown encoder.");
         if(WindowsCaptureBackend is not ("auto" or "desktop-duplication")) throw new ArgumentException("Unknown Windows capture backend.");
         if (string.IsNullOrWhiteSpace(ClipDirectory)) throw new ArgumentException("Choose a clip directory.");

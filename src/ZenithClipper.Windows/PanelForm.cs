@@ -40,6 +40,7 @@ public sealed class PanelForm : Form
     // Home
     ZButton save = null!;
     ZChips lengths = null!;
+    ZChips target = null!;   // what Instant replay records: the whole screen or one app
     BufferMeter meter = null!;
     ZToggle recording = null!;
     ZLabel recordingDetail = null!;
@@ -165,6 +166,7 @@ public sealed class PanelForm : Form
         if (homeBuilt) return;
         save = new("Save last 30s", ButtonKind.Hero);
         lengths = new() { Segmented = true };
+        target = new() { Segmented = true };
         meter = new();
         recording = new();
         recordingDetail = new("", Theme.Small, Theme.Muted) { Align = TextFormatFlags.Right | TextFormatFlags.VerticalCenter };
@@ -361,6 +363,12 @@ public sealed class PanelForm : Form
         top.Add(new ZLabel("Record", Theme.Small, Theme.Muted) { Width = Theme.Measure("Record", Theme.Small).Width + Theme.S(4), Align = TextFormatFlags.Right | TextFormatFlags.VerticalCenter });
         top.Add(recording);
         replay.Add(hero);
+        // Record the whole screen or one app (even behind other windows). Sound still comes from every app.
+        var targetRow = replay.Add(new HRow(30));
+        targetRow.Add(target, fill: true);
+        var pick = targetRow.Add(new ZButton("Choose app", ButtonKind.Secondary) { Height = Theme.S(30) });
+        pick.Click += (_, _) => PickCaptureApp(pick);
+        target.SelectionChanged += async (_, _) => { if (!loadingSettings && target.SelectedValue is string app && app != settings.CaptureApp) await Guard(() => SetCaptureAppAsync(app)); };
         recording.CheckedChanged += async (_, _) => { if (!loadingSettings) await Guard(ToggleRecordingAsync); };
         replay.Add(meter);
         foreach (int s in RailPresets) lengths.Add(Theme.Span(s), s);
@@ -413,6 +421,30 @@ public sealed class PanelForm : Form
             ShowToast($"Saved {Theme.Span(seconds)} clip  ·  {Path.GetFileName(path)}", Banner.Tone.Success, "Edit", () => EngineClient.Editor(path));
         }
         finally { save.Enabled = true; UpdateSaveText(); }
+    }
+
+    // ---- One app instead of the whole screen ----
+    static string AppLabel(string app) => app.Length > 22 ? app[..21] + "…" : app;
+    void LoadTarget()
+    {
+        target.Clear();
+        target.Add("Whole screen", "");
+        if (settings.CaptureApp.Length > 0) target.Add(AppLabel(settings.CaptureApp), settings.CaptureApp);
+        target.Select(settings.CaptureApp);
+    }
+    void PickCaptureApp(Control anchor)
+    {
+        var apps = CaptureWindows.List().Take(20).ToList();
+        var names = new List<string> { "Whole screen" };
+        names.AddRange(apps.Select(a => { string t = a.Title.Length > 40 ? a.Title[..39] + "…" : a.Title; return $"{a.App}  ·  {t}"; }));
+        int current = settings.CaptureApp.Length == 0 ? 0 : apps.FindIndex(a => a.App.Equals(settings.CaptureApp, StringComparison.OrdinalIgnoreCase)) + 1;
+        ChoicePopup.Show(anchor, names, Math.Max(current, 0), async i => await Guard(() => SetCaptureAppAsync(i == 0 ? "" : apps[i - 1].App)));
+    }
+    async Task SetCaptureAppAsync(string app)
+    {
+        if (app == settings.CaptureApp) return;
+        await ConfigureAsync(settings with { CaptureApp = app });
+        ShowToast(app.Length == 0 ? "Recording the whole screen." : $"Recording only {app}, even when it's behind other windows. Sound still comes from every app. History before this was cleared.", Banner.Tone.Info);
     }
 
     async Task ChangeLengthAsync()
@@ -819,7 +851,7 @@ public sealed class PanelForm : Form
     {
         EnsureHome();
         loadingSettings = true;
-        try { SelectPreset(lengths, settings.ClipSeconds); }
+        try { SelectPreset(lengths, settings.ClipSeconds); LoadTarget(); }
         finally { loadingSettings = false; }
         UpdateSaveText();
         audio.SetRules(settings.ExcludedApps); audio.SetVolumes(settings.AppVolumes); audio.SetMicrophone(settings.CaptureMicrophone, settings.MicrophoneVolume);
