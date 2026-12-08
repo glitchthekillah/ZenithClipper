@@ -4,6 +4,8 @@ name: release
 # Create a draft (gh release create vX.Y.Z --draft --notes-file ...), then run this workflow for the tag (gh workflow run release.yml -f tag=vX.Y.Z).
 # It can also be run by hand for an existing tag.
 on:
+  push:
+    tags: ['v*.*.*']
   release:
     types: [published]
   workflow_dispatch:
@@ -14,7 +16,7 @@ on:
 permissions:
   contents: write
 env:
-  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  TAG: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
 jobs:
   windows:
     runs-on: windows-latest
@@ -218,10 +220,23 @@ jobs:
           cd files
           sha256sum * > SHA256SUMS
           cat SHA256SUMS
-      # Attaches to the existing release (keeps its author, title and notes); creates one only for a manual run.
+      # Notes for a release made from a pushed tag: release-notes/<tag>.md, else the tag's own message
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+          path: src
+      - name: Notes
+        shell: bash
+        run: |
+          if [ -f "src/release-notes/$TAG.md" ]; then cp "src/release-notes/$TAG.md" notes.md; else git -C src tag -l --format='%(contents)' "$TAG" > notes.md; fi
+          [ -s notes.md ] || echo "${TAG#v}" > notes.md
+      # Attaches to the existing release (keeps its author, title and notes); creates one for a pushed tag or a manual run.
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
+          name: ${{ env.TAG }}
+          body_path: ${{ github.event_name == 'release' && '' || 'notes.md' }}
           files: files/*
           # Releases are created as drafts and only go public here, once every file is attached.
           draft: false
