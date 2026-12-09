@@ -234,6 +234,7 @@ jobs:
       # Attaches to the existing release (keeps its author, title and notes); creates one for a pushed tag or a manual run.
       - uses: softprops/action-gh-release@v2
         with:
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
           tag_name: ${{ env.TAG }}
           name: ${{ env.TAG }}
           body_path: ${{ github.event_name == 'release' && '' || 'notes.md' }}
