@@ -309,6 +309,7 @@ public sealed class PanelForm : Form
         Walk(railWidget); Walk(settingsWidget);
         // The nav must switch the visible section.
         showPage(2); if (!settingsPages[2].Visible || settingsPages[0].Visible) problems.Add("nav did not switch to Audio");
+        try { using var pb = CapturePicker.Snapshot(this); pb.Save(Path.Combine(SnapshotDir!, "picker.png")); } catch (Exception ex) { problems.Add("picker: " + ex.Message); }
         File.WriteAllText(Path.Combine(SnapshotDir!, "report.txt"), problems.Count == 0 ? "OK" : string.Join(Environment.NewLine, problems));
         Close();
     }

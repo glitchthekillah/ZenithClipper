@@ -63,6 +63,16 @@ sealed class CapturePicker : Form
         p.Activate();
     }
 
+    /// <summary>For the screenshot test mode: the picker drawn to an image, never shown on screen.</summary>
+    internal static Bitmap Snapshot(Form owner)
+    {
+        using var p = new CapturePicker(owner, new(true, 0, ""), _ => { }) { done = true };
+        var bmp = new Bitmap(p.Width, p.Height);
+        p.DrawToBitmap(bmp, new Rectangle(Point.Empty, p.Size));
+        foreach (var c in p.cards) { c.Shot?.Dispose(); c.Icon?.Dispose(); }
+        return bmp;
+    }
+
     protected override CreateParams CreateParams { get { var cp = base.CreateParams; cp.ClassStyle |= 0x20000; cp.ExStyle |= 0x80; return cp; } }
     protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); Finish(null); }
     void Finish(Choice? c) { if (done) return; done = true; Close(); if (c != null) pick(c); }
