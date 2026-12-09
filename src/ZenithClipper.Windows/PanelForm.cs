@@ -366,9 +366,9 @@ public sealed class PanelForm : Form
         // Record the whole screen or one app (even behind other windows). Sound still comes from every app.
         var targetRow = replay.Add(new HRow(30));
         targetRow.Add(target, fill: true);
-        var pick = targetRow.Add(new ZButton("Choose app", ButtonKind.Secondary) { Height = Theme.S(30) });
+        var pick = targetRow.Add(new ZButton("Choose what to record", ButtonKind.Secondary) { Height = Theme.S(30) });
         pick.Click += (_, _) => PickCaptureApp(pick);
-        target.SelectionChanged += async (_, _) => { if (!loadingSettings && target.SelectedValue is string app && app != settings.CaptureApp) await Guard(() => SetCaptureAppAsync(app)); };
+        target.SelectionChanged += async (_, _) => { if (!loadingSettings && target.SelectedValue is string app && app != settings.CaptureApp) await Guard(() => SetTargetAsync(new(app.Length == 0, settings.Monitor, app))); };
         recording.CheckedChanged += async (_, _) => { if (!loadingSettings) await Guard(ToggleRecordingAsync); };
         replay.Add(meter);
         foreach (int s in RailPresets) lengths.Add(Theme.Span(s), s);
@@ -425,26 +425,25 @@ public sealed class PanelForm : Form
 
     // ---- One app instead of the whole screen ----
     static string AppLabel(string app) => app.Length > 22 ? app[..21] + "…" : app;
+    static string ScreenLabel(int monitor) => Screen.AllScreens.Length > 1 ? $"Screen {monitor + 1}" : "Whole screen";
     void LoadTarget()
     {
         target.Clear();
-        target.Add("Whole screen", "");
+        target.Add(ScreenLabel(settings.Monitor), "");
         if (settings.CaptureApp.Length > 0) target.Add(AppLabel(settings.CaptureApp), settings.CaptureApp);
         target.Select(settings.CaptureApp);
     }
-    void PickCaptureApp(Control anchor)
+    // Previews of every screen and open app, with their real names, so people find the game they mean
+    void PickCaptureApp(Control anchor) =>
+        CapturePicker.Show(FindForm()!, new(settings.CaptureApp.Length == 0, settings.CaptureApp.Length == 0 ? settings.Monitor : 0, settings.CaptureApp),
+            async c => await Guard(() => SetTargetAsync(c)));
+    async Task SetTargetAsync(CapturePicker.Choice c)
     {
-        var apps = CaptureWindows.List().Take(20).ToList();
-        var names = new List<string> { "Whole screen" };
-        names.AddRange(apps.Select(a => { string t = a.Title.Length > 40 ? a.Title[..39] + "…" : a.Title; return $"{a.App}  ·  {t}"; }));
-        int current = settings.CaptureApp.Length == 0 ? 0 : apps.FindIndex(a => a.App.Equals(settings.CaptureApp, StringComparison.OrdinalIgnoreCase)) + 1;
-        ChoicePopup.Show(anchor, names, Math.Max(current, 0), async i => await Guard(() => SetCaptureAppAsync(i == 0 ? "" : apps[i - 1].App)));
-    }
-    async Task SetCaptureAppAsync(string app)
-    {
-        if (app == settings.CaptureApp) return;
-        await ConfigureAsync(settings with { CaptureApp = app });
-        ShowToast(app.Length == 0 ? "Recording the whole screen." : $"Recording only {app}, even when it's behind other windows. Sound still comes from every app. History before this was cleared.", Banner.Tone.Info);
+        var next = c.IsScreen ? settings with { CaptureApp = "", Monitor = c.Monitor } : settings with { CaptureApp = c.App };
+        if (next == settings) return;
+        await ConfigureAsync(next);
+        LoadTarget();
+        ShowToast(c.IsScreen ? $"Recording {(Screen.AllScreens.Length > 1 ? $"screen {c.Monitor + 1}" : "the whole screen")}." : $"Recording only {c.App}, even when it's behind other windows. Sound still comes from every app. History before this was cleared.", Banner.Tone.Info);
     }
 
     async Task ChangeLengthAsync()
