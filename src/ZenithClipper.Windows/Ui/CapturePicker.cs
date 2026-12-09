@@ -191,7 +191,9 @@ sealed class CapturePicker : Form
             if (exe != null)
             {
                 var v = FileVersionInfo.GetVersionInfo(exe);
-                foreach (var n in new[] { v.FileDescription, v.ProductName })
+                // Helper processes (Steam's web helper, launchers) go by their product's name
+                bool helper = v.FileDescription?.Contains("Helper", StringComparison.OrdinalIgnoreCase) == true;
+                foreach (var n in helper ? new[] { v.ProductName, v.FileDescription } : new[] { v.FileDescription, v.ProductName })
                     if (!string.IsNullOrWhiteSpace(n) && n.Length <= 48 && !n.Contains("Shipping", StringComparison.OrdinalIgnoreCase)) return n.Trim();
             }
         }
