@@ -10,6 +10,9 @@ public sealed record Appearance
     public string Accent { get; init; } = DefaultAccent;
     public string Tone { get; init; } = "Graphite";
     public bool ReduceMotion { get; init; }
+    /// <summary>Supporter Pack skin name; "Ember" is the free look. See <see cref="Skins"/>.</summary>
+    public string Skin { get; init; } = Skins.Ember;
+    public SkinSpec? SkinSpec => Skins.Find(Skin);
 
     public const string DefaultAccent = "#FF6B4A";
     public static readonly (string Name, string Hex)[] AccentPresets =
@@ -36,6 +39,7 @@ public sealed record Appearance
                     "accent" when TryParse(value, out _) => a with { Accent = Normalize(value) },
                     "tone" when Tones.Contains(value, StringComparer.OrdinalIgnoreCase) => a with { Tone = Tones.First(t => t.Equals(value, StringComparison.OrdinalIgnoreCase)) },
                     "reduce_motion" => a with { ReduceMotion = value is "1" or "true" },
+                    "skin" when Skins.Names.Contains(value, StringComparer.OrdinalIgnoreCase) => a with { Skin = Skins.Names.First(s => s.Equals(value, StringComparison.OrdinalIgnoreCase)) },
                     _ => a,
                 };
             }
@@ -51,7 +55,7 @@ public sealed record Appearance
         string temp = File + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            System.IO.File.WriteAllText(temp, $"accent={Normalize(Accent)}\ntone={Tone}\nreduce_motion={(ReduceMotion ? 1 : 0)}\n");
+            System.IO.File.WriteAllText(temp, $"accent={Normalize(Accent)}\ntone={Tone}\nreduce_motion={(ReduceMotion ? 1 : 0)}\nskin={Skin}\n");
             System.IO.File.Move(temp, File, true);
         }
         finally { if (System.IO.File.Exists(temp)) System.IO.File.Delete(temp); }

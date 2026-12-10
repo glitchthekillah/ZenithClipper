@@ -140,7 +140,7 @@ public sealed class NativeRecorder(Settings initialSettings) : IRecorderEngine
             try{result=await Task.Run(()=>writer.ExportNewest(destination,duration,ct),ct);}
             catch(ObjectDisposedException ex){throw new IOException("Recording restarted while the clip was being saved; save again.",ex);}
             lastClip = result.Path;
-            ClipSaveSound.Play(settings);
+            SkinMoment.ClipSaved(settings, duration);
             return result.Path;
         }
         finally{saves.Release();}

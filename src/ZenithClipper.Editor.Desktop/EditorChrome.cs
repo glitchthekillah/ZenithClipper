@@ -27,7 +27,10 @@ public sealed partial class EditorWindow
         HoverBrush = Mutable("#25282D"), SelectedBrush = Mutable("#2E3137"), LineBrush = Mutable("#24262B"), BorderLineBrush = Mutable("#2A2D33"), DeepBrush = Mutable("#0B0C0E"), GraphBrush = Mutable("#15171A"),
         AccentBrush = Mutable("#FF6B4A"), AccentSoftBrush = Mutable("#FF8A6E"), AccentHoverBrush = Mutable("#FF8466"), AccentPressedBrush = Mutable("#E85A3B"),
         AccentTintBrush = Mutable("#33FF6B4A"), AccentGhostBrush = Mutable("#40FF6B4A"), InkBrush = Mutable("#1A0D08");
-    static readonly IBrush TextBrush = Brush("#E8E9EC"), SoftTextBrush = Brush("#C9CCD3"), MutedBrush = Brush("#9A9EA8"), FaintBrush = Brush("#6B6F78"), AmberBrush = Brush("#F5A524");
+    static readonly SolidColorBrush TextBrush = Mutable("#E8E9EC"), SoftTextBrush = Mutable("#C9CCD3"), MutedBrush = Mutable("#9A9EA8"), FaintBrush = Mutable("#6B6F78");
+    static readonly IBrush AmberBrush = Brush("#F5A524");
+    /// <summary>Global style carrying a Supporter Pack skin's font; swapped out when the skin changes.</summary>
+    static Avalonia.Styling.Style? skinFontStyle;
     static readonly GradientStops OrbStops = [new GradientStop(Color.Parse("#FFD9CB"), 0), new GradientStop(Color.Parse("#FF8A5C"), .32), new GradientStop(Color.Parse("#E5432A"), .7), new GradientStop(Color.Parse("#5A1D14"), 1)];
     internal static ZenithClipper.Appearance Look { get; private set; } = new();
     internal static Avalonia.Themes.Fluent.ColorPaletteResources? FluentPalette;
@@ -61,7 +64,33 @@ public sealed partial class EditorWindow
         AccentTintBrush.Color = C(accent, 0x33); AccentGhostBrush.Color = C(accent, 0x40); InkBrush.Color = C(look.InkRgb);
         OrbStops[0].Color = C(ZenithClipper.Appearance.Mix(accent, white, .75)); OrbStops[1].Color = C(ZenithClipper.Appearance.Mix(accent, white, .16));
         OrbStops[2].Color = C(ZenithClipper.Appearance.Mix(accent, black, .12)); OrbStops[3].Color = C(ZenithClipper.Appearance.Mix(accent, black, .65));
-        if (FluentPalette is { } palette) { palette.Accent = C(accent); palette.RegionColor = N(22, 23, 26); }
+        TextBrush.Color = Color.Parse("#E8E9EC"); SoftTextBrush.Color = Color.Parse("#C9CCD3"); MutedBrush.Color = Color.Parse("#9A9EA8"); FaintBrush.Color = Color.Parse("#6B6F78");
+        if (look.SkinSpec is { } skin) ApplySkin(skin, C);
+        if (FluentPalette is { } palette) { palette.Accent = AccentBrush.Color; palette.RegionColor = PanelBrush.Color; }
+        ApplySkinFont(look.SkinSpec);
+    }
+    /// <summary>A Supporter Pack skin replaces the whole palette (not just the accent), text colours included.</summary>
+    static void ApplySkin(ZenithClipper.SkinSpec s, Func<(byte R, byte G, byte B), byte, Color> c)
+    {
+        (byte, byte, byte) white = (255, 255, 255), black = (0, 0, 0);
+        CanvasBrush.Color = c(ZenithClipper.Appearance.Mix(s.Bg, black, .2), 255); ChromeBrush.Color = c(s.Bg, 255); PanelBrush.Color = c(s.Surface, 255); ControlBrush.Color = c(s.Raised, 255);
+        HoverBrush.Color = c(s.Hover, 255); SelectedBrush.Color = c(s.Selected, 255); LineBrush.Color = c(s.Divider, 255); BorderLineBrush.Color = c(s.Line, 255);
+        DeepBrush.Color = c(ZenithClipper.Appearance.Mix(s.Bg, black, .35), 255); GraphBrush.Color = c(s.Surface, 255);
+        AccentBrush.Color = c(s.Accent, 255); AccentSoftBrush.Color = c(ZenithClipper.Appearance.Mix(s.Accent, white, .2), 255);
+        AccentHoverBrush.Color = c(ZenithClipper.Appearance.Mix(s.Accent, white, .12), 255); AccentPressedBrush.Color = c(ZenithClipper.Appearance.Mix(s.Accent, black, .1), 255);
+        AccentTintBrush.Color = c(s.Accent, 0x33); AccentGhostBrush.Color = c(s.Alt, 0x40); InkBrush.Color = c(s.Ink, 255);
+        TextBrush.Color = c(s.Text, 255); SoftTextBrush.Color = c(ZenithClipper.Appearance.Mix(s.Text, s.Muted, .4), 255); MutedBrush.Color = c(s.Muted, 255); FaintBrush.Color = c(s.Faint, 255);
+        OrbStops[0].Color = c(s.Alt, 255); OrbStops[1].Color = c(s.Accent, 255); OrbStops[2].Color = c(ZenithClipper.Appearance.Mix(s.Accent, black, .3), 255); OrbStops[3].Color = c(s.Alt2, 255);
+    }
+    /// <summary>Skin fonts are bundled as Avalonia resources (Assets/Fonts); every window inherits the family.</summary>
+    static void ApplySkinFont(ZenithClipper.SkinSpec? skin)
+    {
+        if (Avalonia.Application.Current is not { } app) return;
+        if (skinFontStyle != null) { app.Styles.Remove(skinFontStyle); skinFontStyle = null; }
+        if (skin?.TextFont is not { } family) return;
+        var font = new FontFamily($"avares://ZenithClipper.Editor/Assets/Fonts#{family}");
+        skinFontStyle = new Avalonia.Styling.Style(x => Avalonia.Styling.Selectors.Is<Avalonia.Controls.Window>(x)) { Setters = { new Avalonia.Styling.Setter(Avalonia.Controls.Documents.TextElement.FontFamilyProperty, font) } };
+        app.Styles.Add(skinFontStyle);
     }
     const int TrackHeaderWidth = 180, RulerHeight = 26;
     /// <summary>Lane height; Ctrl+= and Ctrl+- grow and shrink every track (Premiere expand/minimize tracks).</summary>

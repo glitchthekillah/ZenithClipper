@@ -20,6 +20,12 @@ static class Program
         try
         {
             if (args.FirstOrDefault() == "--background") { Startup.EnsureDefault(); EngineClient.StartEngine(); UpdateNotifier.Run(force: false); return; }
+            if (args.FirstOrDefault() == "--skin-moment")
+            {
+                double seconds = args.Length > 2 && double.TryParse(args[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var s) ? s : 0;
+                if (Ui.Theme.Skin != null) Application.Run(new Ui.SaveMoment(seconds));
+                return;
+            }
             if (args.FirstOrDefault() == "--update-check") { UpdateNotifier.Run(force: args.Contains("--now")); return; }
             if (args.FirstOrDefault() == "update") { PanelForm.UpdateOnOpen = true; args = ["panel"]; }
             if (args.FirstOrDefault() == "--snapshot" && args.Length > 1) { Directory.CreateDirectory(args[1]); PanelForm.SnapshotDir = args[1]; Application.Run(new PanelForm()); return; }
