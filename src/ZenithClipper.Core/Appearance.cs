@@ -12,7 +12,17 @@ public sealed record Appearance
     public bool ReduceMotion { get; init; }
     /// <summary>Supporter Pack skin name; "Ember" is the free look. See <see cref="Skins"/>.</summary>
     public string Skin { get; init; } = Skins.Ember;
-    public SkinSpec? SkinSpec => Skins.Find(Skin) is { Style: SkinStyle.Adaptive } a && GameColour is { } g ? Skins.AdaptTo(g) : Skins.Find(Skin);
+    public SkinSpec? SkinSpec
+    {
+        get
+        {
+            var spec = Skins.Find(Skin);
+            if (spec is { Style: SkinStyle.Adaptive }) return GameColour is { } g ? Skins.AdaptTo(g) : spec;
+            return spec != null && SkinAccent is { } hex && TryParse(hex, out var a) ? Skins.Recolour(spec, a) : spec;
+        }
+    }
+    /// <summary>Accent picked while a skin is on (Settings > Appearance); recolours the skin. Null keeps the skin's own.</summary>
+    public string? SkinAccent { get; init; }
     /// <summary>Adaptive skin: the colour read from the game being played, saved by the panel as game=#RRGGBB.</summary>
     public (byte R, byte G, byte B)? GameColour { get; init; }
 
@@ -43,6 +53,7 @@ public sealed record Appearance
                     "reduce_motion" => a with { ReduceMotion = value is "1" or "true" },
                     "skin" when Skins.Names.Contains(value, StringComparer.OrdinalIgnoreCase) => a with { Skin = Skins.Names.First(s => s.Equals(value, StringComparison.OrdinalIgnoreCase)) },
                     "game" when TryParse(value, out var gc) => a with { GameColour = gc },
+                    "skin_accent" when TryParse(value, out _) => a with { SkinAccent = Normalize(value) },
                     _ => a,
                 };
             }
@@ -58,7 +69,7 @@ public sealed record Appearance
         string temp = File + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            System.IO.File.WriteAllText(temp, $"accent={Normalize(Accent)}\ntone={Tone}\nreduce_motion={(ReduceMotion ? 1 : 0)}\nskin={Skin}\n" + (GameColour is { } g ? $"game=#{g.R:X2}{g.G:X2}{g.B:X2}\n" : ""));
+            System.IO.File.WriteAllText(temp, $"accent={Normalize(Accent)}\ntone={Tone}\nreduce_motion={(ReduceMotion ? 1 : 0)}\nskin={Skin}\n" + (GameColour is { } g ? $"game=#{g.R:X2}{g.G:X2}{g.B:X2}\n" : "") + (SkinAccent is { } sa ? $"skin_accent={sa}\n" : ""));
             System.IO.File.Move(temp, File, true);
         }
         finally { if (System.IO.File.Exists(temp)) System.IO.File.Delete(temp); }

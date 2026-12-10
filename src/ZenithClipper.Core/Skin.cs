@@ -104,6 +104,22 @@ public static class Skins
 
     public static SkinSpec? Find(string? name) => all.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>A skin with your chosen accent in place of its own: buttons, highlights, selection and lines follow it,
+    /// while the skin's fonts, shapes, effects and backgrounds stay.</summary>
+    public static SkinSpec Recolour(SkinSpec skin, (byte R, byte G, byte B) accent)
+    {
+        (byte, byte, byte) white = (255, 255, 255), black = (0, 0, 0);
+        double lum = (0.2126 * accent.R + 0.7152 * accent.G + 0.0722 * accent.B) / 255;
+        return skin with
+        {
+            Accent = accent, AccentEnd = Appearance.Mix(accent, white, .15),
+            Ink = lum > .55 ? Appearance.Mix(skin.Bg, black, .3) : ((byte)255, (byte)255, (byte)255),
+            Selected = Appearance.Mix(accent, skin.Bg, .78), Line = Appearance.Mix(accent, skin.Bg, .72),
+            // Acid's highlight follows the accent; other skins keep their contrasting signature colours.
+            Alt2 = skin.Style is SkinStyle.Acid ? accent : skin.Alt2,
+        };
+    }
+
     /// <summary>Adaptive with its accent family taken from a game colour (most saturated colour of its icon or window).</summary>
     public static SkinSpec AdaptTo((byte R, byte G, byte B) game)
     {
