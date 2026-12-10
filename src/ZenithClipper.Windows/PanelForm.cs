@@ -196,7 +196,7 @@ public sealed class PanelForm : Form
         history = new() { Segmented = true }; disk = new() { Segmented = true }; defaultLength = new() { Segmented = true };
         resolution = new() { Segmented = true }; frameRate = new() { Segmented = true }; encoder = new() { Segmented = true }; monitor = new() { Segmented = true }; backend = new() { Segmented = true };
         quality = new(10, 40, 20);
-        captureAudio = new(); reduceMotion = new(); startWithWindows = new(); recordOnStart = new(); clipSaveSound = new(); accentPicker = new(); tone = new() { Segmented = true }; skin = new() { Segmented = true };
+        captureAudio = new(); reduceMotion = new(); startWithWindows = new(); recordOnStart = new(); clipSaveSound = new(); accentPicker = new(); tone = new() { Segmented = true }; skin = new();
         excludedField = new("Spotify, Discord");
         clipKey = new(); panelKey = new();
         applyText = new("", Theme.Small, Theme.Muted);

@@ -475,7 +475,7 @@ class VStack : Panel
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         BackColor = Theme.Bg;
         // Skins with an animated backdrop repaint the gaps between cards ~30 times a second while visible.
-        if (Theme.Skin?.Corners == SkinCorners.Chamfer && !Theme.Look.ReduceMotion)
+        if (Theme.Skin != null && !Theme.Look.ReduceMotion)
         {
             backdropTick = new System.Windows.Forms.Timer { Interval = 33 };
             backdropTick.Tick += (_, _) =>
