@@ -16,9 +16,13 @@ static class Theme
     public static Color Hover = Color.FromArgb(37, 40, 45);
     public static Color Line = Color.FromArgb(42, 45, 51);
     public static Color Divider = Color.FromArgb(36, 38, 43);
-    public static readonly Color Text = Color.FromArgb(232, 233, 236);
-    public static readonly Color Muted = Color.FromArgb(154, 158, 168);
-    public static readonly Color Faint = Color.FromArgb(107, 111, 120);
+    public static Color Text = Color.FromArgb(232, 233, 236);
+    public static Color Muted = Color.FromArgb(154, 158, 168);
+    public static Color Faint = Color.FromArgb(107, 111, 120);
+    /// <summary>The active Supporter Pack skin, or null for the free Ember look.</summary>
+    public static SkinSpec? Skin { get; private set; }
+    /// <summary>Skin signature colours (Netrunner: cyan and red glitch channels). Accent when no skin is active.</summary>
+    public static Color Alt = Color.FromArgb(255, 107, 74), Alt2 = Color.FromArgb(255, 107, 74);
     public static Color Accent = Color.FromArgb(255, 107, 74);
     public static Color AccentEnd = Color.FromArgb(255, 107, 74);
     public static readonly Color Live = Color.FromArgb(240, 72, 72);
@@ -37,12 +41,23 @@ static class Theme
     public static Dictionary<Color, Color> ApplyAppearance(Appearance look)
     {
         Look = look;
-        var before = new[] { Bg, Surface, Raised, Hover, Line, Divider, Selected, Accent };
+        var before = new[] { Bg, Surface, Raised, Hover, Line, Divider, Selected, Accent, Text, Muted, Faint };
         Color N(byte r, byte g, byte b) { var (nr, ng, nb) = look.Neutral(r, g, b); return Color.FromArgb(nr, ng, nb); }
-        Bg = N(19, 20, 22); Surface = N(22, 23, 26); Raised = N(29, 31, 35); Hover = N(37, 40, 45); Line = N(42, 45, 51); Divider = N(36, 38, 43); Selected = N(46, 49, 55);
-        var (ar, ag, ab) = look.AccentRgb; Accent = AccentEnd = Color.FromArgb(ar, ag, ab);
-        var (ir, ig, ib) = look.InkRgb; Ink = Color.FromArgb(ir, ig, ib);
-        var after = new[] { Bg, Surface, Raised, Hover, Line, Divider, Selected, Accent };
+        static Color C((byte R, byte G, byte B) c) => Color.FromArgb(c.R, c.G, c.B);
+        Skin = look.SkinSpec;
+        if (Skin is { } s)
+        {
+            Bg = C(s.Bg); Surface = C(s.Surface); Raised = C(s.Raised); Hover = C(s.Hover); Line = C(s.Line); Divider = C(s.Divider); Selected = C(s.Selected);
+            Text = C(s.Text); Muted = C(s.Muted); Faint = C(s.Faint); Accent = C(s.Accent); AccentEnd = C(s.AccentEnd); Ink = C(s.Ink); Alt = C(s.Alt); Alt2 = C(s.Alt2);
+        }
+        else
+        {
+            Bg = N(19, 20, 22); Surface = N(22, 23, 26); Raised = N(29, 31, 35); Hover = N(37, 40, 45); Line = N(42, 45, 51); Divider = N(36, 38, 43); Selected = N(46, 49, 55);
+            Text = Color.FromArgb(232, 233, 236); Muted = Color.FromArgb(154, 158, 168); Faint = Color.FromArgb(107, 111, 120);
+            var (ar, ag, ab) = look.AccentRgb; Accent = AccentEnd = Alt = Alt2 = Color.FromArgb(ar, ag, ab);
+            var (ir, ig, ib) = look.InkRgb; Ink = Color.FromArgb(ir, ig, ib);
+        }
+        var after = new[] { Bg, Surface, Raised, Hover, Line, Divider, Selected, Accent, Text, Muted, Faint };
         var map = new Dictionary<Color, Color>();
         for (int i = 0; i < before.Length; i++) if (before[i].ToArgb() != after[i].ToArgb()) map[Color.FromArgb(before[i].ToArgb())] = after[i];
         return map;
@@ -75,17 +90,56 @@ static class Theme
         DisplayFamily = names.Contains("Segoe UI Variable Display") ? "Segoe UI Variable Display" : "Segoe UI";
         IconFamily = names.Contains("Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
         MonoFamily = names.Contains("Cascadia Mono") ? "Cascadia Mono" : "Consolas";
+        // A skin's fonts ship as .ttf files under fonts/: registered privately so GDI (TextRenderer) can draw them and
+        // loaded into a private collection so GDI+ can build Font objects from them. Fonts are picked at startup.
+        if (Skin is { } skin && LoadSkinFonts(skin))
+        {
+            if (skin.TextFont is { } t && skinFamilies.ContainsKey(t)) TextFamily = t;
+            if (skin.DisplayFont is { } d && skinFamilies.ContainsKey(d)) DisplayFamily = d;
+            if (skin.MonoFont is { } m && skinFamilies.ContainsKey(m)) MonoFamily = m;
+        }
         PanelStartupProbe.Mark("font_families_ready");
-        Body = new(TextFamily, 9.75f);
-        Small = new(TextFamily, 8.5f);
-        Caption = new(TextFamily, 8f);
-        Strong = new(TextFamily, 9.75f, FontStyle.Bold);
-        Title = new(DisplayFamily, 10.5f, FontStyle.Bold);
-        Hero = new(DisplayFamily, 10.5f, FontStyle.Bold);
-        Mono = new(MonoFamily, 8.5f);
-        Display = new(DisplayFamily, 24f, FontStyle.Bold);
-        Heading = new(DisplayFamily, 15f, FontStyle.Bold);
+        Body = F(TextFamily, 9.75f);
+        Small = F(TextFamily, 8.5f);
+        Caption = F(TextFamily, 8f);
+        Strong = F(TextFamily, 9.75f, FontStyle.Bold);
+        Title = F(DisplayFamily, 10.5f, FontStyle.Bold);
+        Hero = F(DisplayFamily, 10.5f, FontStyle.Bold);
+        Mono = F(MonoFamily, 8.5f);
+        Display = F(DisplayFamily, 24f, FontStyle.Bold);
+        Heading = F(DisplayFamily, 15f, FontStyle.Bold);
         PanelStartupProbe.Mark("theme_ready");
+    }
+
+    static readonly System.Drawing.Text.PrivateFontCollection skinFonts = new();
+    static readonly Dictionary<string, FontFamily> skinFamilies = new(StringComparer.OrdinalIgnoreCase);
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern int AddFontResourceEx(string file, uint flags, nint reserved);
+    static bool LoadSkinFonts(SkinSpec skin)
+    {
+        try
+        {
+            string dir = Path.Combine(AppContext.BaseDirectory, "fonts");
+            foreach (var file in skin.FontFiles)
+            {
+                string path = Path.Combine(dir, file);
+                if (!File.Exists(path)) continue;
+                AddFontResourceEx(path, 0x10 /* FR_PRIVATE */, 0);
+                skinFonts.AddFontFile(path);
+            }
+            foreach (var family in skinFonts.Families) skinFamilies[family.Name] = family;
+            return skinFamilies.Count > 0;
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or ExternalException) { return false; }
+    }
+    /// <summary>A font from a skin's bundled family when there is one, otherwise from the installed fonts.</summary>
+    static Font F(string family, float size, FontStyle style = FontStyle.Regular)
+    {
+        if (skinFamilies.TryGetValue(family, out var f))
+        {
+            var use = f.IsStyleAvailable(style) ? style : FontStyle.Regular;
+            return new Font(f, size, use);
+        }
+        return new Font(family, size, style);
     }
 
     public static int S(int value) => (int)Math.Round(value * Scale);
@@ -121,6 +175,13 @@ static class Theme
         var path = new GraphicsPath();
         float d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
         if (d <= 0.5f) { path.AddRectangle(r); return path; }
+        if (Skin?.Corners == SkinCorners.Chamfer)
+        {
+            // Cut top-right and bottom-left corners, the Netrunner silhouette; the cut grows with the requested radius.
+            float c = Math.Min(d * 0.9f, Math.Min(r.Width, r.Height) / 2);
+            path.AddPolygon([new PointF(r.X, r.Y), new PointF(r.Right - c, r.Y), new PointF(r.Right, r.Y + c), new PointF(r.Right, r.Bottom), new PointF(r.X + c, r.Bottom), new PointF(r.X, r.Bottom - c)]);
+            return path;
+        }
         path.AddArc(r.X, r.Y, d, d, 180, 90);
         path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
         path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
