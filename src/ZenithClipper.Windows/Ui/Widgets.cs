@@ -135,7 +135,7 @@ sealed class ZToggle : ZControl
     public void SetSilently(bool value) { on = value; knob = value ? 1 : 0; Invalidate(); }
     public ZToggle()
     {
-        Size = new(Theme.S(36), Theme.S(20)); Cursor = Cursors.Hand; TabStop = true;
+        Size = Theme.Skin != null ? new(Theme.S(52), Theme.S(22)) : new(Theme.S(36), Theme.S(20)); Cursor = Cursors.Hand; TabStop = true;
         slide.Tick += (_, _) => { float t = on ? 1 : 0; knob += Math.Sign(t - knob) * 0.2f; if (Math.Abs(t - knob) < 0.2f) { knob = t; slide.Stop(); } Invalidate(); };
     }
     protected override void OnClick(EventArgs e) { base.OnClick(e); if (Enabled) Checked = !Checked; }
@@ -143,6 +143,7 @@ sealed class ZToggle : ZControl
     protected override void Draw(Graphics g)
     {
         var r = new RectangleF(1, 1, Width - 2, Height - 2);
+        if (Theme.Skin != null) { DrawSkinned(g, r); return; }
         if (knob > 0) using (var b = Theme.AccentBrush(r, (int)(255 * knob))) Theme.Fill(g, r, r.Height / 2, b);
         if (knob < 1) Theme.Fill(g, r, r.Height / 2, Theme.Alpha(Theme.Hover, (int)(255 * (1 - knob))));
         if (knob < 1) Theme.Stroke(g, r, r.Height / 2, Theme.Alpha(Theme.Line, (int)(255 * (1 - knob))));
@@ -150,6 +151,28 @@ sealed class ZToggle : ZControl
         using var brush = new SolidBrush(Enabled ? Color.White : Theme.Muted);
         g.FillEllipse(brush, x, r.Y + Theme.S(3f), d, d);
         FocusRing(g, r, r.Height / 2);
+    }
+    /// <summary>Skin switch: a track and a sliding block in the skin's own shape (cut, square or slanted), with an
+    /// ON/OFF readout in the free half. Off is a dark slot; on floods with the accent and the block turns to ink.</summary>
+    void DrawSkinned(Graphics g, RectangleF r)
+    {
+        float rad = Theme.S(6f), pad = Theme.S(3f);
+        Theme.Fill(g, r, rad, Theme.Raised);
+        if (knob > 0) using (var b = Theme.AccentBrush(r, (int)(255 * knob))) Theme.Fill(g, r, rad, b);
+        Theme.Stroke(g, r, rad, knob > .5f ? Theme.Alpha(Theme.AccentEnd, 200) : Theme.Line);
+        float kw = (r.Width - pad * 2) * 0.46f, kh = r.Height - pad * 2;
+        var k = new RectangleF(r.X + pad + (r.Width - pad * 2 - kw) * knob, r.Y + pad, kw, kh);
+        Color block = !Enabled ? Theme.Faint : Theme.Mix(Theme.Muted, Theme.Ink, knob);
+        Theme.Fill(g, k, rad * 0.7f, block);
+        // Two grip lines on the block, so it reads as a physical slider.
+        using (var grip = new Pen(Theme.Alpha(knob > .5f ? Theme.Accent : Theme.Raised, 200), Math.Max(1f, Theme.S(1.2f))))
+        {
+            float cx = k.X + k.Width / 2, gy = k.Y + k.Height * 0.3f, gh = k.Height * 0.4f;
+            g.DrawLine(grip, cx - Theme.S(2.5f), gy, cx - Theme.S(2.5f), gy + gh); g.DrawLine(grip, cx + Theme.S(2.5f), gy, cx + Theme.S(2.5f), gy + gh);
+        }
+        var free = knob > .5f ? new Rectangle((int)r.X, (int)r.Y, (int)(k.X - r.X), (int)r.Height) : new Rectangle((int)k.Right, (int)r.Y, (int)(r.Right - k.Right), (int)r.Height);
+        Theme.Label(g, on ? "ON" : "OFF", Theme.Caption, on ? Theme.Ink : Theme.Faint, free, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        FocusRing(g, r, rad);
     }
     protected override void Dispose(bool disposing) { if (disposing) slide.Dispose(); base.Dispose(disposing); }
 }
@@ -612,7 +635,7 @@ sealed class SettingRow : Panel, IMeasured
     readonly int controlWidth;
     public SettingRow(string title, string? detail, Control control, int controlWidth = 0)
     {
-        this.title = title; this.detail = detail; this.control = control; this.controlWidth = controlWidth == 0 ? control.Width : Theme.S(controlWidth);
+        this.title = title; this.detail = detail; this.control = control; this.controlWidth = controlWidth == 0 ? control.Width : control is ZToggle ? Math.Max(control.Width, Theme.S(controlWidth)) : Theme.S(controlWidth);
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         Controls.Add(control);
     }
