@@ -469,10 +469,31 @@ class ZCard : VStack
 class VStack : Panel
 {
     public int Gap { get; set; } = Theme.S(10);
+    readonly System.Windows.Forms.Timer? backdropTick;
     public VStack()
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         BackColor = Theme.Bg;
+        // Skins with an animated backdrop repaint the gaps between cards ~30 times a second while visible.
+        if (Theme.Skin?.Corners == SkinCorners.Chamfer && !Theme.Look.ReduceMotion)
+        {
+            backdropTick = new System.Windows.Forms.Timer { Interval = 33 };
+            backdropTick.Tick += (_, _) =>
+            {
+                if (Parent is VStack) { backdropTick.Stop(); return; } // only the outermost stack animates
+                if (Visible && FindForm() is { WindowState: not FormWindowState.Minimized, Visible: true }) Invalidate(false);
+            };
+            backdropTick.Start();
+        }
+    }
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        if (Parent is VStack || !Theme.Backdrop(e.Graphics, ClientRectangle)) base.OnPaintBackground(e);
+    }
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) backdropTick?.Dispose();
+        base.Dispose(disposing);
     }
     public T Add<T>(T control) where T : Control { Controls.Add(control); return control; }
     /// <summary>Use normal Dock layout instead of stacking (for hosts with a fill area and a docked bar).</summary>

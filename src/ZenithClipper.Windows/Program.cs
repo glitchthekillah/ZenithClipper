@@ -20,6 +20,7 @@ static class Program
         try
         {
             if (args.FirstOrDefault() == "--background") { Startup.EnsureDefault(); EngineClient.StartEngine(); UpdateNotifier.Run(force: false); return; }
+            if (args.FirstOrDefault() == "--skin-moment-frames" && args.Length > 1) { Ui.SaveMoment.Frames(args[1]); return; }
             if (args.FirstOrDefault() == "--skin-moment")
             {
                 double seconds = args.Length > 2 && double.TryParse(args[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var s) ? s : 0;

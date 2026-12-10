@@ -229,6 +229,36 @@ static class Theme
     const TextFormatFlags Base = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
     public static void Label(Graphics g, string text, Font font, Color color, Rectangle r, TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left) =>
         TextRenderer.DrawText(g, text, font, r, color, Base | flags);
+    /// <summary>Big display text. Under a glitch skin (Netrunner) it is drawn with split red/cyan channels.</summary>
+    public static void Headline(Graphics g, string text, Font font, Color color, Rectangle r, TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left)
+    {
+        if (Skin?.Corners == SkinCorners.Chamfer)
+        {
+            int o = Math.Max(1, S(2));
+            Label(g, text, font, Alpha(Alt2, 200), new Rectangle(r.X - o, r.Y, r.Width, r.Height), flags);
+            Label(g, text, font, Alpha(Alt, 200), new Rectangle(r.X + o, r.Y, r.Width, r.Height), flags);
+        }
+        Label(g, text, font, color, r, flags);
+    }
+
+    /// <summary>Animated skin backdrop behind a container's children: CRT scanlines and slow-moving scan bars.
+    /// Returns false when the active skin has none (Ember), so callers clear to their plain colour.</summary>
+    public static bool Backdrop(Graphics g, Rectangle r)
+    {
+        if (Skin?.Corners != SkinCorners.Chamfer) return false;
+        g.Clear(Bg);
+        using (var scan = new Pen(Color.FromArgb(10, 255, 255, 255))) for (int y = r.Top - r.Top % 3; y < r.Bottom; y += 3) g.DrawLine(scan, r.Left, y, r.Right, y);
+        if (Look.ReduceMotion) return true;
+        double t = BackdropClock.Elapsed.TotalSeconds; int h = Math.Max(1, r.Height);
+        int y1 = (int)(t * S(90) % (h + S(80))) - S(40), y2 = (int)((t * S(37) + h / 2.0) % (h + S(120))) - S(60);
+        using (var glow = new LinearGradientBrush(new Rectangle(r.Left, y1 - S(24), Math.Max(1, r.Width), S(48)), Color.Transparent, Alpha(Alt, 40), 90f) { WrapMode = WrapMode.TileFlipY })
+            g.FillRectangle(glow, r.Left, y1 - S(24), r.Width, S(24));
+        using (var bar = new SolidBrush(Alpha(Alt, 110))) g.FillRectangle(bar, r.Left, y1, r.Width, Math.Max(1, S(2)));
+        using (var band = new SolidBrush(Alpha(Alt2, 22))) g.FillRectangle(band, r.Left, y2, r.Width, S(18));
+        return true;
+    }
+    public static readonly System.Diagnostics.Stopwatch BackdropClock = System.Diagnostics.Stopwatch.StartNew();
+
     public static void Wrap(Graphics g, string text, Font font, Color color, Rectangle r) =>
         TextRenderer.DrawText(g, text, font, r, color, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
     public static Size Measure(string text, Font font) => TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
