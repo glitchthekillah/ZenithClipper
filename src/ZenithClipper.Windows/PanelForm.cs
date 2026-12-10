@@ -589,13 +589,15 @@ public sealed class PanelForm : Form
         {
             if (loadingSettings || skin.SelectedValue is not string s || s == Theme.Look.Skin) return;
             ApplyLook(Theme.Look with { Skin = s });
+            accentPicker.SetSelected(Theme.Look.SkinSpec is { } now ? $"#{now.Accent.R:X2}{now.Accent.G:X2}{now.Accent.B:X2}" : Theme.Look.Accent);
             ShowToast("Skin saved. Close and reopen ZenithClipper to switch fonts and shapes everywhere.", Banner.Tone.Info, "Preview save", () => SkinMoment.Preview());
         };
         skin.Select(Theme.Look.Skin);
-        accentPicker.Picked += hex => ApplyLook(Theme.Look with { Accent = hex });
+        // With a skin on, the accent recolours the skin (kept separately, so Ember keeps its own accent).
+        accentPicker.Picked += hex => ApplyLook(Theme.Look.SkinSpec != null ? Theme.Look with { SkinAccent = hex } : Theme.Look with { Accent = hex });
         tone.SelectionChanged += (_, _) => { if (!loadingSettings && tone.SelectedValue is string t) ApplyLook(Theme.Look with { Tone = t }); };
         reduceMotion.CheckedChanged += (_, _) => { if (!loadingSettings) ApplyLook(Theme.Look with { ReduceMotion = reduceMotion.Checked }); };
-        accentPicker.SetSelected(Theme.Look.Accent); tone.Select(Theme.Look.Tone); reduceMotion.SetSilently(Theme.Look.ReduceMotion);
+        accentPicker.SetSelected(Theme.Look.SkinSpec is { } sk ? $"#{sk.Accent.R:X2}{sk.Accent.G:X2}{sk.Accent.B:X2}" : Theme.Look.Accent); tone.Select(Theme.Look.Tone); reduceMotion.SetSilently(Theme.Look.ReduceMotion);
 
         var storage = view.Add(new AutoCard("Storage and app", Glyphs.Storage) { Subtitle = "Where clips are saved, diagnostics and quitting" });
         var folderButtons = new HRow(36) { Width = Theme.S(220) };
