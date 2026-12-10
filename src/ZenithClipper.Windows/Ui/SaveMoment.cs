@@ -47,11 +47,24 @@ sealed class SaveMoment : Form
         }
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnPaint(PaintEventArgs e) => Draw(e.Graphics, ClientRectangle, clock.ElapsedMilliseconds / (double)DurationMs);
+
+    /// <summary>Renders frames of the animation to PNGs (dev check: --skin-moment-frames &lt;folder&gt;).</summary>
+    public static void Frames(string folder)
     {
-        var g = e.Graphics; Theme.Prep(g); g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        double t = clock.ElapsedMilliseconds / (double)DurationMs;
-        var r = ClientRectangle;
+        Directory.CreateDirectory(folder);
+        using var moment = new SaveMoment(30);
+        foreach (var t in new[] { 0.06, 0.15, 0.24, 0.45, 0.7 })
+        {
+            using var bmp = new Bitmap(moment.Width, moment.Height);
+            using (var g = Graphics.FromImage(bmp)) moment.Draw(g, new Rectangle(0, 0, bmp.Width, bmp.Height), t);
+            bmp.Save(Path.Combine(folder, $"moment-{(int)(t * 100):00}.png"));
+        }
+    }
+
+    void Draw(Graphics g, Rectangle r, double t)
+    {
+        Theme.Prep(g); g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         g.Clear(Color.FromArgb(4, 4, 8));
         // Scanlines over everything, like a CRT feed.
         using (var scan = new Pen(Color.FromArgb(18, 255, 255, 255))) for (int y = 0; y < r.Height; y += 3) g.DrawLine(scan, 0, y, r.Width, y);

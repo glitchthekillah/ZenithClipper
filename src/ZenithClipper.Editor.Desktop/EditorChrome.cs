@@ -31,6 +31,7 @@ public sealed partial class EditorWindow
     static readonly IBrush AmberBrush = Brush("#F5A524");
     /// <summary>Global style carrying a Supporter Pack skin's font; swapped out when the skin changes.</summary>
     static Avalonia.Styling.Style? skinFontStyle;
+    static readonly List<Avalonia.Styling.Style> skinShapeStyles = [];
     static readonly GradientStops OrbStops = [new GradientStop(Color.Parse("#FFD9CB"), 0), new GradientStop(Color.Parse("#FF8A5C"), .32), new GradientStop(Color.Parse("#E5432A"), .7), new GradientStop(Color.Parse("#5A1D14"), 1)];
     internal static ZenithClipper.Appearance Look { get; private set; } = new();
     internal static Avalonia.Themes.Fluent.ColorPaletteResources? FluentPalette;
@@ -87,10 +88,23 @@ public sealed partial class EditorWindow
     {
         if (Avalonia.Application.Current is not { } app) return;
         if (skinFontStyle != null) { app.Styles.Remove(skinFontStyle); skinFontStyle = null; }
+        foreach (var s in skinShapeStyles) app.Styles.Remove(s);
+        skinShapeStyles.Clear();
         if (skin?.TextFont is not { } family) return;
         var font = new FontFamily($"avares://ZenithClipper.Editor/Assets/Fonts#{family}");
         skinFontStyle = new Avalonia.Styling.Style(x => Avalonia.Styling.Selectors.Is<Avalonia.Controls.Window>(x)) { Setters = { new Avalonia.Styling.Setter(Avalonia.Controls.Documents.TextElement.FontFamilyProperty, font) } };
         app.Styles.Add(skinFontStyle);
+        if (skin.Corners != ZenithClipper.SkinCorners.Chamfer) return;
+        // Hard-edged skins drop the rounded corners on themed controls.
+        void Square<T>(Avalonia.AvaloniaProperty corner) where T : Avalonia.Controls.Control
+        {
+            var style = new Avalonia.Styling.Style(x => Avalonia.Styling.Selectors.Is<T>(x)) { Setters = { new Avalonia.Styling.Setter(corner, new CornerRadius(0)) } };
+            skinShapeStyles.Add(style); app.Styles.Add(style);
+        }
+        Square<Avalonia.Controls.Button>(Avalonia.Controls.Primitives.TemplatedControl.CornerRadiusProperty);
+        Square<Avalonia.Controls.TextBox>(Avalonia.Controls.Primitives.TemplatedControl.CornerRadiusProperty);
+        Square<Avalonia.Controls.ComboBox>(Avalonia.Controls.Primitives.TemplatedControl.CornerRadiusProperty);
+        Square<Avalonia.Controls.Primitives.ToggleButton>(Avalonia.Controls.Primitives.TemplatedControl.CornerRadiusProperty);
     }
     const int TrackHeaderWidth = 180, RulerHeight = 26;
     /// <summary>Lane height; Ctrl+= and Ctrl+- grow and shrink every track (Premiere expand/minimize tracks).</summary>
