@@ -42,7 +42,7 @@ static class Program
                 ShowWindowAsync(window, 9); SetForegroundWindow(window);
                 return;
             }
-            if (!editor) { Startup.EnsureDefault(); ReportPrompt.Offer(); }
+            if (!editor) { Ui.GameColours.Refresh(); Startup.EnsureDefault(); ReportPrompt.Offer(); }
             Application.Run(editor ? new EditorForm(args.Skip(1).FirstOrDefault()) : new PanelForm());
         }
         catch (Exception ex) { CrashReports.Record(ex, "panel", "crash"); MessageBox.Show(ex.Message, "ZenithClipper", MessageBoxButtons.OK, MessageBoxIcon.Error); }

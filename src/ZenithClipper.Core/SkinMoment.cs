@@ -57,6 +57,14 @@ public static partial class SkinMoment
             {
                 ("Netrunner", "save") => NetrunnerSave(),
                 ("Netrunner", "start") => NetrunnerStart(),
+                ("Acid", "save") => AcidSave(),
+                ("Acid", "start") => AcidStart(),
+                ("Fighter", "save") => FighterSave(),
+                ("Fighter", "start") => FighterStart(),
+                ("Rebel Menu", "save") => RebelSave(),
+                ("Rebel Menu", "start") => RebelStart(),
+                ("Adaptive", "save") => AdaptiveSave(),
+                ("Adaptive", "start") => AdaptiveStart(),
                 _ => [],
             };
             if (samples.Length == 0) return "";
@@ -107,6 +115,62 @@ public static partial class SkinMoment
         }
         return Fade(s, 0.005, 0.05);
     }
+
+    static float[] Render(double seconds, Func<double, double> f)
+    {
+        var s = new float[(int)(Rate * seconds)];
+        for (int i = 0; i < s.Length; i++) s[i] = (float)Math.Clamp(f((double)i / Rate), -1, 1);
+        return Fade(s, 0.003, 0.03);
+    }
+    static double Env(double t, double at, double decay) => t < at ? 0 : Math.Exp(-(t - at) * decay);
+    static double Sq(double phase) => (phase % 1) < 0.5 ? 1 : -1;
+
+    /// <summary>Acid: a sharp mechanical shutter (two clicks of filtered noise) and a short detuned synth stab.</summary>
+    static float[] AcidSave()
+    {
+        var rnd = new Random(11); double lp = 0;
+        return Render(0.42, t =>
+        {
+            double n = rnd.NextDouble() * 2 - 1; lp += (n - lp) * 0.55;
+            double clicks = lp * (Env(t, 0, 90) + Env(t, 0.06, 110)) * 0.9;
+            double stab = (Sq(t * 523.25) + Sq(t * 528) + Sq(t * 784)) / 3 * Env(t, 0.1, 9) * 0.35;
+            return clicks + stab;
+        });
+    }
+    static float[] AcidStart() => Render(0.35, t => (Sq(t * 261.6) + Sq(t * 392 * (1 + t * 0.2))) / 2 * Env(t, 0, 8) * 0.3);
+
+    /// <summary>Fighter: a heavy impact (pitch-dropping sine thump plus noise crack) with a short ring-out.</summary>
+    static float[] FighterSave()
+    {
+        var rnd = new Random(5); double ph = 0;
+        return Render(0.6, t =>
+        {
+            double f = 140 * Math.Exp(-t * 9) + 45; ph += f / Rate;
+            double thump = Math.Sin(2 * Math.PI * ph) * Env(t, 0, 6) * 0.9;
+            double crack = (rnd.NextDouble() * 2 - 1) * Env(t, 0, 40) * 0.6;
+            double ring = Math.Sin(2 * Math.PI * 880 * t) * Env(t, 0.02, 14) * 0.12;
+            return thump + crack + ring;
+        });
+    }
+    static float[] FighterStart() => Render(0.5, t => (Math.Sin(2 * Math.PI * 220 * t) * Env(t, 0, 7) + Math.Sin(2 * Math.PI * 330 * t) * Env(t, 0.12, 7) + Math.Sin(2 * Math.PI * 440 * t) * Env(t, 0.24, 6)) * 0.3);
+
+    /// <summary>Rebel Menu: a blade swipe (rising filtered noise sweep) with a bright metallic tick at the end.</summary>
+    static float[] RebelSave()
+    {
+        var rnd = new Random(17); double lp = 0;
+        return Render(0.38, t =>
+        {
+            double cutoff = Math.Min(0.95, 0.05 + t * 3.2); double n = rnd.NextDouble() * 2 - 1; lp += (n - lp) * cutoff;
+            double swipe = (n - lp) * Math.Sin(Math.Min(1, t / 0.22) * Math.PI) * 0.7;
+            double tick = (Math.Sin(2 * Math.PI * 3520 * t) + 0.5 * Math.Sin(2 * Math.PI * 5274 * t)) * Env(t, 0.22, 35) * 0.3;
+            return swipe + tick;
+        });
+    }
+    static float[] RebelStart() => Render(0.22, t => (Sq(t * 1046.5) * Env(t, 0, 30) + Sq(t * 1568) * Env(t, 0.07, 30)) * 0.22);
+
+    /// <summary>Adaptive: a soft, neutral two-note chime that suits any game.</summary>
+    static float[] AdaptiveSave() => Render(0.55, t => (Math.Sin(2 * Math.PI * 659.3 * t) * Env(t, 0, 7) + Math.Sin(2 * Math.PI * 987.8 * t) * Env(t, 0.09, 6)) * 0.35);
+    static float[] AdaptiveStart() => Render(0.4, t => Math.Sin(2 * Math.PI * (330 + 220 * t) * t) * Math.Sin(Math.PI * Math.Min(1, t / 0.4)) * 0.3);
 
     static float[] Fade(float[] s, double inSeconds, double outSeconds)
     {

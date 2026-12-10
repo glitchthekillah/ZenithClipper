@@ -175,12 +175,23 @@ static class Theme
         var path = new GraphicsPath();
         float d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
         if (d <= 0.5f) { path.AddRectangle(r); return path; }
-        if (Skin?.Corners == SkinCorners.Chamfer)
+        switch (Skin?.Corners)
         {
-            // Cut top-right and bottom-left corners, the Netrunner silhouette; the cut grows with the requested radius.
-            float c = Math.Min(d * 0.9f, Math.Min(r.Width, r.Height) / 2);
-            path.AddPolygon([new PointF(r.X, r.Y), new PointF(r.Right - c, r.Y), new PointF(r.Right, r.Y + c), new PointF(r.Right, r.Bottom), new PointF(r.X + c, r.Bottom), new PointF(r.X, r.Bottom - c)]);
-            return path;
+            case SkinCorners.Chamfer:
+            {
+                // Cut top-right and bottom-left corners, the Netrunner silhouette; the cut grows with the requested radius.
+                float c = Math.Min(d * 0.9f, Math.Min(r.Width, r.Height) / 2);
+                path.AddPolygon([new PointF(r.X, r.Y), new PointF(r.Right - c, r.Y), new PointF(r.Right, r.Y + c), new PointF(r.Right, r.Bottom), new PointF(r.X + c, r.Bottom), new PointF(r.X, r.Bottom - c)]);
+                return path;
+            }
+            case SkinCorners.Square: path.AddRectangle(r); return path; // brutalist: hard edges only
+            case SkinCorners.Slant:
+            {
+                // A forward-leaning parallelogram, capped so tall panels don't lean too far.
+                float k = Math.Min(Math.Min(d * 0.7f, r.Height * 0.35f), r.Width / 6);
+                path.AddPolygon([new PointF(r.X + k, r.Y), new PointF(r.Right, r.Y), new PointF(r.Right - k, r.Bottom), new PointF(r.X, r.Bottom)]);
+                return path;
+            }
         }
         path.AddArc(r.X, r.Y, d, d, 180, 90);
         path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
@@ -232,11 +243,25 @@ static class Theme
     /// <summary>Big display text. Under a glitch skin (Netrunner) it is drawn with split red/cyan channels.</summary>
     public static void Headline(Graphics g, string text, Font font, Color color, Rectangle r, TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left)
     {
-        if (Skin?.Corners == SkinCorners.Chamfer)
+        int o = Math.Max(1, S(2));
+        switch (Skin?.Style)
         {
-            int o = Math.Max(1, S(2));
-            Label(g, text, font, Alpha(Alt2, 200), new Rectangle(r.X - o, r.Y, r.Width, r.Height), flags);
-            Label(g, text, font, Alpha(Alt, 200), new Rectangle(r.X + o, r.Y, r.Width, r.Height), flags);
+            case SkinStyle.Netrunner:
+                Label(g, text, font, Alpha(Alt2, 200), new Rectangle(r.X - o, r.Y, r.Width, r.Height), flags);
+                Label(g, text, font, Alpha(Alt, 200), new Rectangle(r.X + o, r.Y, r.Width, r.Height), flags);
+                break;
+            case SkinStyle.Fighter: // hard drop shadow in fighter red, like a title card
+                Label(g, text, font, Alt, new Rectangle(r.X + o * 2, r.Y + o * 2, r.Width, r.Height), flags);
+                break;
+            case SkinStyle.Rebel:
+                Label(g, text, font, Accent, new Rectangle(r.X + o * 2, r.Y + o, r.Width, r.Height), flags);
+                break;
+            case SkinStyle.Acid: // acid underline block under the figure
+                Label(g, text, font, Alpha(Alt, 160), new Rectangle(r.X + o, r.Y + o, r.Width, r.Height), flags);
+                break;
+            case SkinStyle.Adaptive:
+                Label(g, text, font, Alpha(Accent, 120), new Rectangle(r.X, r.Y + o, r.Width, r.Height), flags);
+                break;
         }
         Label(g, text, font, color, r, flags);
     }
@@ -245,16 +270,56 @@ static class Theme
     /// Returns false when the active skin has none (Ember), so callers clear to their plain colour.</summary>
     public static bool Backdrop(Graphics g, Rectangle r)
     {
-        if (Skin?.Corners != SkinCorners.Chamfer) return false;
+        if (Skin is not { } skin) return false;
         g.Clear(Bg);
-        using (var scan = new Pen(Color.FromArgb(10, 255, 255, 255))) for (int y = r.Top - r.Top % 3; y < r.Bottom; y += 3) g.DrawLine(scan, r.Left, y, r.Right, y);
-        if (Look.ReduceMotion) return true;
-        double t = BackdropClock.Elapsed.TotalSeconds; int h = Math.Max(1, r.Height);
-        int y1 = (int)(t * S(90) % (h + S(80))) - S(40), y2 = (int)((t * S(37) + h / 2.0) % (h + S(120))) - S(60);
-        using (var glow = new LinearGradientBrush(new Rectangle(r.Left, y1 - S(24), Math.Max(1, r.Width), S(48)), Color.Transparent, Alpha(Alt, 40), 90f) { WrapMode = WrapMode.TileFlipY })
-            g.FillRectangle(glow, r.Left, y1 - S(24), r.Width, S(24));
-        using (var bar = new SolidBrush(Alpha(Alt, 110))) g.FillRectangle(bar, r.Left, y1, r.Width, Math.Max(1, S(2)));
-        using (var band = new SolidBrush(Alpha(Alt2, 22))) g.FillRectangle(band, r.Left, y2, r.Width, S(18));
+        double t = Look.ReduceMotion ? 0 : BackdropClock.Elapsed.TotalSeconds; int h = Math.Max(1, r.Height), w = Math.Max(1, r.Width);
+        switch (skin.Style)
+        {
+            case SkinStyle.Netrunner:
+            {
+                using (var scan = new Pen(Color.FromArgb(10, 255, 255, 255))) for (int y = r.Top - r.Top % 3; y < r.Bottom; y += 3) g.DrawLine(scan, r.Left, y, r.Right, y);
+                int y1 = (int)(t * S(90) % (h + S(80))) - S(40), y2 = (int)((t * S(37) + h / 2.0) % (h + S(120))) - S(60);
+                using (var glow = new LinearGradientBrush(new Rectangle(r.Left, y1 - S(24), w, S(48)), Color.Transparent, Alpha(Alt, 40), 90f) { WrapMode = WrapMode.TileFlipY })
+                    g.FillRectangle(glow, r.Left, y1 - S(24), r.Width, S(24));
+                using (var bar = new SolidBrush(Alpha(Alt, 110))) g.FillRectangle(bar, r.Left, y1, r.Width, Math.Max(1, S(2)));
+                using (var band = new SolidBrush(Alpha(Alt2, 22))) g.FillRectangle(band, r.Left, y2, r.Width, S(18));
+                break;
+            }
+            case SkinStyle.Acid:
+            {
+                // Technical grid plus a slow barcode strip drifting sideways.
+                using (var grid = new Pen(Color.FromArgb(14, 255, 255, 255))) { for (int x = 0; x < w; x += S(24)) g.DrawLine(grid, x, r.Top, x, r.Bottom); for (int y = 0; y < h; y += S(24)) g.DrawLine(grid, r.Left, y, r.Right, y); }
+                int y0 = (int)(t * S(26) % (h + S(40))) - S(20);
+                using var bars = new SolidBrush(Alpha(Accent, 60)); var rnd = new Random(3);
+                for (int x = -(int)(t * S(40) % S(64)); x < w; ) { int bw = rnd.Next(1, 4) * Math.Max(1, S(2)); g.FillRectangle(bars, x, y0, bw, S(14)); x += bw + rnd.Next(1, 4) * Math.Max(1, S(2)); }
+                break;
+            }
+            case SkinStyle.Fighter:
+            {
+                // Diagonal speed lines streaming past.
+                using var pen = new Pen(Color.FromArgb(16, 255, 255, 255), S(2f));
+                int step = S(38), shift = (int)(t * S(160) % step);
+                for (int x = -h + shift; x < w + h; x += step) g.DrawLine(pen, x, r.Bottom, x + h / 2, r.Top);
+                break;
+            }
+            case SkinStyle.Rebel:
+            {
+                // A tilted black band sweeping slowly down the red.
+                int y = (int)(t * S(30) % (h + S(200))) - S(100);
+                using var band = new SolidBrush(Color.FromArgb(70, Accent));
+                g.FillPolygon(band, [new Point(r.Left, y + S(60)), new Point(r.Right, y), new Point(r.Right, y + S(46)), new Point(r.Left, y + S(106))]);
+                break;
+            }
+            case SkinStyle.Adaptive:
+            {
+                // A soft glow of the game colour drifting across.
+                float cx = (float)(w * (0.5 + 0.4 * Math.Sin(t * 0.25))), cy = (float)(h * (0.4 + 0.3 * Math.Cos(t * 0.19)));
+                using var path = new GraphicsPath(); path.AddEllipse(cx - S(260), cy - S(260), S(520), S(520));
+                using var glow = new PathGradientBrush(path) { CenterColor = Alpha(Accent, 38), SurroundColors = [Color.Transparent] };
+                g.FillPath(glow, path);
+                break;
+            }
+        }
         return true;
     }
     public static readonly System.Diagnostics.Stopwatch BackdropClock = System.Diagnostics.Stopwatch.StartNew();

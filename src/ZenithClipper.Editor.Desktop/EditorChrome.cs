@@ -94,7 +94,7 @@ public sealed partial class EditorWindow
         var font = new FontFamily($"avares://ZenithClipper.Editor/Assets/Fonts#{family}");
         skinFontStyle = new Avalonia.Styling.Style(x => Avalonia.Styling.Selectors.Is<Avalonia.Controls.Window>(x)) { Setters = { new Avalonia.Styling.Setter(Avalonia.Controls.Documents.TextElement.FontFamilyProperty, font) } };
         app.Styles.Add(skinFontStyle);
-        if (skin.Corners != ZenithClipper.SkinCorners.Chamfer) return;
+        if (skin.Corners == ZenithClipper.SkinCorners.Round) return;
         // Hard-edged skins drop the rounded corners on themed controls.
         void Square<T>(Avalonia.AvaloniaProperty corner) where T : Avalonia.Controls.Control
         {
