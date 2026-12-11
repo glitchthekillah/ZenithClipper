@@ -95,7 +95,7 @@ public sealed class PanelForm : Form
         footRow.Add(new ZButton("Open folder", ButtonKind.Secondary)).Click += (_, _) => OpenFolder(clipFolder);
         footRow.Add(new ZButton("Open editor", ButtonKind.Secondary)).Click += (_, _) => EngineClient.Editor();
         footer.Controls.Add(footRow);
-        body.Dock = DockStyle.Fill; body.AutoScroll = true; body.FillLast = true; Native.DarkScrollbars(body);
+        body.Dock = DockStyle.Fill; body.AutoScroll = true; body.FillLast = true; Native.DarkScrollbars(body); WheelRouter.Install();
         railHost.Controls.Add(body); railHost.Controls.Add(footer); railHost.Controls.Add(header);
         railWidget = new Widget(this, railHost, Theme.S(400), fit: false);
 

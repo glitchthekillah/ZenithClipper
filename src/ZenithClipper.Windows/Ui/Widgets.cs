@@ -567,6 +567,26 @@ class VStack : Panel
 
 interface IMeasured { int MeasureHeight(int width); }
 
+/// <summary>Sends the mouse wheel to the scrollable area under the cursor, whatever has focus. Without it the
+/// rail only scrolled after something inside it was clicked, so Recent clips stayed cut off.</summary>
+sealed class WheelRouter : IMessageFilter
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
+    public static void Install() => Application.AddMessageFilter(new WheelRouter());
+    public bool PreFilterMessage(ref Message m)
+    {
+        if (m.Msg != 0x020A) return false;
+        var c = Control.FromChildHandle(WindowFromPoint(Cursor.Position));
+        while (c != null && !(c is ScrollableControl { AutoScroll: true } s && s.VerticalScroll.Visible)) c = c.Parent;
+        if (c is not ScrollableControl target) return false;
+        int delta = (short)((long)m.WParam >> 16);
+        int step = SystemInformation.MouseWheelScrollLines * Theme.S(16) * delta / 120;
+        int y = Math.Clamp(-target.AutoScrollPosition.Y - step, 0, Math.Max(0, target.DisplayRectangle.Height - target.ClientSize.Height));
+        target.AutoScrollPosition = new Point(0, y);
+        return true;
+    }
+}
+
 sealed class AutoCard(string title = "", string glyph = "") : ZCard(title, glyph), IMeasured
 {
     public int MeasureHeight(int width) => ContentHeight(width);
