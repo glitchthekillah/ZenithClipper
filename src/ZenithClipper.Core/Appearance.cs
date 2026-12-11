@@ -16,7 +16,7 @@ public sealed record Appearance
     {
         get
         {
-            var spec = Skins.Find(Skin);
+            var spec = Supporter.Unlocked ? Skins.Find(Skin) : null;
             if (spec is { Style: SkinStyle.Adaptive }) return GameColour is { } g ? Skins.AdaptTo(g) : spec;
             return spec != null && SkinAccent is { } hex && TryParse(hex, out var a) ? Skins.Recolour(spec, a) : spec;
         }
