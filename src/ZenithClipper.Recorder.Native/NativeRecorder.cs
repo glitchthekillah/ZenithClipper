@@ -47,7 +47,7 @@ public sealed class NativeRecorder(Settings initialSettings) : IRecorderEngine
                 lastFrame=-1;audioSamples=0;aac=null;
                 if(settings.CaptureAudio || settings.CaptureMicrophone){audio=new(settings);await audio.StartAsync(token.Token);}
                 video.WorkerFinishing+=WorkerFinishing;video.CaptureFault+=VideoFault;
-                token.Token.ThrowIfCancellationRequested();video.Start();token.Token.ThrowIfCancellationRequested();capturing=true;state="Warming up";
+                token.Token.ThrowIfCancellationRequested();video.Start();token.Token.ThrowIfCancellationRequested();capturing=true;state="Warming up";SkinMoment.RecordingStarted(settings);
             }
             catch(Exception ex){error=ex.Message;try{StopInternal(true);}catch{}state="Error";throw;}
             finally{lifecycle.Release();}
@@ -140,7 +140,7 @@ public sealed class NativeRecorder(Settings initialSettings) : IRecorderEngine
             try{result=await Task.Run(()=>writer.ExportNewest(destination,duration,ct),ct);}
             catch(ObjectDisposedException ex){throw new IOException("Recording restarted while the clip was being saved; save again.",ex);}
             lastClip = result.Path;
-            ClipSaveSound.Play(settings);
+            SkinMoment.ClipSaved(settings, duration);
             return result.Path;
         }
         finally{saves.Release();}

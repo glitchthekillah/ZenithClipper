@@ -20,6 +20,13 @@ static class Program
         try
         {
             if (args.FirstOrDefault() == "--background") { Startup.EnsureDefault(); EngineClient.StartEngine(); UpdateNotifier.Run(force: false); return; }
+            if (args.FirstOrDefault() == "--skin-moment-frames" && args.Length > 1) { Ui.SaveMoment.Frames(args[1]); return; }
+            if (args.FirstOrDefault() == "--skin-moment")
+            {
+                double seconds = args.Length > 2 && double.TryParse(args[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var s) ? s : 0;
+                if (Ui.Theme.Skin != null) Application.Run(new Ui.SaveMoment(seconds));
+                return;
+            }
             if (args.FirstOrDefault() == "--update-check") { UpdateNotifier.Run(force: args.Contains("--now")); return; }
             if (args.FirstOrDefault() == "update") { PanelForm.UpdateOnOpen = true; args = ["panel"]; }
             if (args.FirstOrDefault() == "--snapshot" && args.Length > 1) { Directory.CreateDirectory(args[1]); PanelForm.SnapshotDir = args[1]; Application.Run(new PanelForm()); return; }
@@ -35,7 +42,7 @@ static class Program
                 ShowWindowAsync(window, 9); SetForegroundWindow(window);
                 return;
             }
-            if (!editor) { Startup.EnsureDefault(); ReportPrompt.Offer(); }
+            if (!editor) { Ui.GameColours.Refresh(); Startup.EnsureDefault(); ReportPrompt.Offer(); }
             Application.Run(editor ? new EditorForm(args.Skip(1).FirstOrDefault()) : new PanelForm());
         }
         catch (Exception ex) { CrashReports.Record(ex, "panel", "crash"); MessageBox.Show(ex.Message, "ZenithClipper", MessageBoxButtons.OK, MessageBoxIcon.Error); }
