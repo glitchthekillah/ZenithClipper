@@ -593,6 +593,15 @@ public sealed class PanelForm : Form
             ShowToast("Skin saved. Close and reopen ZenithClipper to switch fonts and shapes everywhere.", Banner.Tone.Info, "Preview save", () => SkinMoment.Preview());
         };
         skin.Select(Theme.Look.Skin);
+        var skinReset = new ZButton("Use skin's own", ButtonKind.Secondary, Glyphs.Refresh) { AutoWidth = false, Width = Theme.S(190) };
+        skinReset.Click += (_, _) =>
+        {
+            if (Theme.Look.SkinSpec == null) { ShowToast("Pick a skin first. Ember uses the accent above.", Banner.Tone.Info); return; }
+            ApplyLook(Theme.Look with { SkinAccent = null });
+            var own = Theme.Look.SkinSpec!;
+            accentPicker.SetSelected($"#{own.Accent.R:X2}{own.Accent.G:X2}{own.Accent.B:X2}");
+        };
+        lookCard.Add(new SettingRow("Skin accent", "Drops your custom accent and goes back to the skin's original colours.", skinReset, 190));
         // With a skin on, the accent recolours the skin (kept separately, so Ember keeps its own accent).
         accentPicker.Picked += hex => ApplyLook(Theme.Look.SkinSpec != null ? Theme.Look with { SkinAccent = hex } : Theme.Look with { Accent = hex });
         tone.SelectionChanged += (_, _) => { if (!loadingSettings && tone.SelectedValue is string t) ApplyLook(Theme.Look with { Tone = t }); };
