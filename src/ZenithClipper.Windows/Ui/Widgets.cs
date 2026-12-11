@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
@@ -399,7 +399,7 @@ sealed class HotkeyBox : ZControl
         Theme.Fill(g, r, Theme.S(6f), listening ? Theme.Hover : Theme.Mix(Theme.Raised, Theme.Hover, HoverT));
         Theme.Stroke(g, r, Theme.S(6f), listening ? Theme.Accent : Theme.Line, listening ? Theme.S(1.5f) : 1);
         var inner = Rectangle.Round(RectangleF.Inflate(r, -Theme.S(8f), 0));
-        if (listening) { Theme.Label(g, Flash ?? "Press a shortcut…  Esc to cancel", Theme.Small, Flash != null ? Theme.Warn : Theme.Muted, inner); return; }
+        if (listening) { Theme.Label(g, Flash ?? "Press a shortcutâ€¦  Esc to cancel", Theme.Small, Flash != null ? Theme.Warn : Theme.Muted, inner); return; }
         int x = inner.X;
         foreach (string part in value.Split('+'))
         {
@@ -492,22 +492,12 @@ class ZCard : VStack
 class VStack : Panel
 {
     public int Gap { get; set; } = Theme.S(10);
-    readonly System.Windows.Forms.Timer? backdropTick;
     public VStack()
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         BackColor = Theme.Bg;
-        // Skins with an animated backdrop repaint the gaps between cards ~30 times a second while visible.
-        if (Theme.Skin != null && !Theme.Look.ReduceMotion)
-        {
-            backdropTick = new System.Windows.Forms.Timer { Interval = 33 };
-            backdropTick.Tick += (_, _) =>
-            {
-                if (Parent is VStack) { backdropTick.Stop(); return; } // only the outermost stack animates
-                if (Visible && FindForm() is { WindowState: not FormWindowState.Minimized, Visible: true }) Invalidate(false);
-            };
-            backdropTick.Start();
-        }
+        // Animated backdrops are off: repainting the whole rail 30 times a second over the dimmed screen lagged the PC.
+        // The skin's backdrop still draws, it just doesn't move.
     }
     protected override void OnPaintBackground(PaintEventArgs e)
     {
@@ -515,7 +505,7 @@ class VStack : Panel
     }
     protected override void Dispose(bool disposing)
     {
-        if (disposing) backdropTick?.Dispose();
+
         base.Dispose(disposing);
     }
     public T Add<T>(T control) where T : Control { Controls.Add(control); return control; }
