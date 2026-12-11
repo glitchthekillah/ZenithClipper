@@ -267,7 +267,7 @@ public sealed class Recorder : IRecorderEngine
             finally { bufferLock.Release(); }
             lastClip = await snapshot.SaveAsync(settings, duration, ct);
             notice = null;
-            ClipSaveSound.Play(settings, linuxAudio?.PlaybackDevice);
+            SkinMoment.ClipSaved(settings, duration, linuxAudio?.PlaybackDevice);
             return lastClip;
         }
         finally { snapshot?.Dispose(); saves.Release(); }

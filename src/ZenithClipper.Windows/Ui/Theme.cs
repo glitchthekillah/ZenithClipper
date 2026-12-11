@@ -16,9 +16,13 @@ static class Theme
     public static Color Hover = Color.FromArgb(37, 40, 45);
     public static Color Line = Color.FromArgb(42, 45, 51);
     public static Color Divider = Color.FromArgb(36, 38, 43);
-    public static readonly Color Text = Color.FromArgb(232, 233, 236);
-    public static readonly Color Muted = Color.FromArgb(154, 158, 168);
-    public static readonly Color Faint = Color.FromArgb(107, 111, 120);
+    public static Color Text = Color.FromArgb(232, 233, 236);
+    public static Color Muted = Color.FromArgb(154, 158, 168);
+    public static Color Faint = Color.FromArgb(107, 111, 120);
+    /// <summary>The active Supporter Pack skin, or null for the free Ember look.</summary>
+    public static SkinSpec? Skin { get; private set; }
+    /// <summary>Skin signature colours (Netrunner: cyan and red glitch channels). Accent when no skin is active.</summary>
+    public static Color Alt = Color.FromArgb(255, 107, 74), Alt2 = Color.FromArgb(255, 107, 74);
     public static Color Accent = Color.FromArgb(255, 107, 74);
     public static Color AccentEnd = Color.FromArgb(255, 107, 74);
     public static readonly Color Live = Color.FromArgb(240, 72, 72);
@@ -37,12 +41,23 @@ static class Theme
     public static Dictionary<Color, Color> ApplyAppearance(Appearance look)
     {
         Look = look;
-        var before = new[] { Bg, Surface, Raised, Hover, Line, Divider, Selected, Accent };
+        var before = new[] { Bg, Surface, Raised, Hover, Line, Divider, Selected, Accent, Text, Muted, Faint };
         Color N(byte r, byte g, byte b) { var (nr, ng, nb) = look.Neutral(r, g, b); return Color.FromArgb(nr, ng, nb); }
-        Bg = N(19, 20, 22); Surface = N(22, 23, 26); Raised = N(29, 31, 35); Hover = N(37, 40, 45); Line = N(42, 45, 51); Divider = N(36, 38, 43); Selected = N(46, 49, 55);
-        var (ar, ag, ab) = look.AccentRgb; Accent = AccentEnd = Color.FromArgb(ar, ag, ab);
-        var (ir, ig, ib) = look.InkRgb; Ink = Color.FromArgb(ir, ig, ib);
-        var after = new[] { Bg, Surface, Raised, Hover, Line, Divider, Selected, Accent };
+        static Color C((byte R, byte G, byte B) c) => Color.FromArgb(c.R, c.G, c.B);
+        Skin = look.SkinSpec;
+        if (Skin is { } s)
+        {
+            Bg = C(s.Bg); Surface = C(s.Surface); Raised = C(s.Raised); Hover = C(s.Hover); Line = C(s.Line); Divider = C(s.Divider); Selected = C(s.Selected);
+            Text = C(s.Text); Muted = C(s.Muted); Faint = C(s.Faint); Accent = C(s.Accent); AccentEnd = C(s.AccentEnd); Ink = C(s.Ink); Alt = C(s.Alt); Alt2 = C(s.Alt2);
+        }
+        else
+        {
+            Bg = N(19, 20, 22); Surface = N(22, 23, 26); Raised = N(29, 31, 35); Hover = N(37, 40, 45); Line = N(42, 45, 51); Divider = N(36, 38, 43); Selected = N(46, 49, 55);
+            Text = Color.FromArgb(232, 233, 236); Muted = Color.FromArgb(154, 158, 168); Faint = Color.FromArgb(107, 111, 120);
+            var (ar, ag, ab) = look.AccentRgb; Accent = AccentEnd = Alt = Alt2 = Color.FromArgb(ar, ag, ab);
+            var (ir, ig, ib) = look.InkRgb; Ink = Color.FromArgb(ir, ig, ib);
+        }
+        var after = new[] { Bg, Surface, Raised, Hover, Line, Divider, Selected, Accent, Text, Muted, Faint };
         var map = new Dictionary<Color, Color>();
         for (int i = 0; i < before.Length; i++) if (before[i].ToArgb() != after[i].ToArgb()) map[Color.FromArgb(before[i].ToArgb())] = after[i];
         return map;
@@ -75,17 +90,56 @@ static class Theme
         DisplayFamily = names.Contains("Segoe UI Variable Display") ? "Segoe UI Variable Display" : "Segoe UI";
         IconFamily = names.Contains("Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
         MonoFamily = names.Contains("Cascadia Mono") ? "Cascadia Mono" : "Consolas";
+        // A skin's fonts ship as .ttf files under fonts/: registered privately so GDI (TextRenderer) can draw them and
+        // loaded into a private collection so GDI+ can build Font objects from them. Fonts are picked at startup.
+        if (Skin is { } skin && LoadSkinFonts(skin))
+        {
+            if (skin.TextFont is { } t && skinFamilies.ContainsKey(t)) TextFamily = t;
+            if (skin.DisplayFont is { } d && skinFamilies.ContainsKey(d)) DisplayFamily = d;
+            if (skin.MonoFont is { } m && skinFamilies.ContainsKey(m)) MonoFamily = m;
+        }
         PanelStartupProbe.Mark("font_families_ready");
-        Body = new(TextFamily, 9.75f);
-        Small = new(TextFamily, 8.5f);
-        Caption = new(TextFamily, 8f);
-        Strong = new(TextFamily, 9.75f, FontStyle.Bold);
-        Title = new(DisplayFamily, 10.5f, FontStyle.Bold);
-        Hero = new(DisplayFamily, 10.5f, FontStyle.Bold);
-        Mono = new(MonoFamily, 8.5f);
-        Display = new(DisplayFamily, 24f, FontStyle.Bold);
-        Heading = new(DisplayFamily, 15f, FontStyle.Bold);
+        Body = F(TextFamily, 9.75f);
+        Small = F(TextFamily, 8.5f);
+        Caption = F(TextFamily, 8f);
+        Strong = F(TextFamily, 9.75f, FontStyle.Bold);
+        Title = F(DisplayFamily, 10.5f, FontStyle.Bold);
+        Hero = F(DisplayFamily, 10.5f, FontStyle.Bold);
+        Mono = F(MonoFamily, 8.5f);
+        Display = F(DisplayFamily, 24f, FontStyle.Bold);
+        Heading = F(DisplayFamily, 15f, FontStyle.Bold);
         PanelStartupProbe.Mark("theme_ready");
+    }
+
+    static readonly System.Drawing.Text.PrivateFontCollection skinFonts = new();
+    static readonly Dictionary<string, FontFamily> skinFamilies = new(StringComparer.OrdinalIgnoreCase);
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern int AddFontResourceEx(string file, uint flags, nint reserved);
+    static bool LoadSkinFonts(SkinSpec skin)
+    {
+        try
+        {
+            string dir = Path.Combine(AppContext.BaseDirectory, "fonts");
+            foreach (var file in skin.FontFiles)
+            {
+                string path = Path.Combine(dir, file);
+                if (!File.Exists(path)) continue;
+                AddFontResourceEx(path, 0x10 /* FR_PRIVATE */, 0);
+                skinFonts.AddFontFile(path);
+            }
+            foreach (var family in skinFonts.Families) skinFamilies[family.Name] = family;
+            return skinFamilies.Count > 0;
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or ExternalException) { return false; }
+    }
+    /// <summary>A font from a skin's bundled family when there is one, otherwise from the installed fonts.</summary>
+    static Font F(string family, float size, FontStyle style = FontStyle.Regular)
+    {
+        if (skinFamilies.TryGetValue(family, out var f))
+        {
+            var use = f.IsStyleAvailable(style) ? style : FontStyle.Regular;
+            return new Font(f, size, use);
+        }
+        return new Font(family, size, style);
     }
 
     public static int S(int value) => (int)Math.Round(value * Scale);
@@ -121,6 +175,24 @@ static class Theme
         var path = new GraphicsPath();
         float d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
         if (d <= 0.5f) { path.AddRectangle(r); return path; }
+        switch (Skin?.Corners)
+        {
+            case SkinCorners.Chamfer:
+            {
+                // Cut top-right and bottom-left corners, the Netrunner silhouette; the cut grows with the requested radius.
+                float c = Math.Min(d * 0.9f, Math.Min(r.Width, r.Height) / 2);
+                path.AddPolygon([new PointF(r.X, r.Y), new PointF(r.Right - c, r.Y), new PointF(r.Right, r.Y + c), new PointF(r.Right, r.Bottom), new PointF(r.X + c, r.Bottom), new PointF(r.X, r.Bottom - c)]);
+                return path;
+            }
+            case SkinCorners.Square: path.AddRectangle(r); return path; // brutalist: hard edges only
+            case SkinCorners.Slant:
+            {
+                // A forward-leaning parallelogram, capped so tall panels don't lean too far.
+                float k = Math.Min(Math.Min(d * 0.7f, r.Height * 0.35f), r.Width / 6);
+                path.AddPolygon([new PointF(r.X + k, r.Y), new PointF(r.Right, r.Y), new PointF(r.Right - k, r.Bottom), new PointF(r.X, r.Bottom)]);
+                return path;
+            }
+        }
         path.AddArc(r.X, r.Y, d, d, 180, 90);
         path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
         path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
@@ -168,6 +240,90 @@ static class Theme
     const TextFormatFlags Base = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
     public static void Label(Graphics g, string text, Font font, Color color, Rectangle r, TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left) =>
         TextRenderer.DrawText(g, text, font, r, color, Base | flags);
+    /// <summary>Big display text. Under a glitch skin (Netrunner) it is drawn with split red/cyan channels.</summary>
+    public static void Headline(Graphics g, string text, Font font, Color color, Rectangle r, TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left)
+    {
+        int o = Math.Max(1, S(2));
+        switch (Skin?.Style)
+        {
+            case SkinStyle.Netrunner:
+                Label(g, text, font, Alpha(Alt2, 200), new Rectangle(r.X - o, r.Y, r.Width, r.Height), flags);
+                Label(g, text, font, Alpha(Alt, 200), new Rectangle(r.X + o, r.Y, r.Width, r.Height), flags);
+                break;
+            case SkinStyle.Fighter: // hard drop shadow in fighter red, like a title card
+                Label(g, text, font, Alt, new Rectangle(r.X + o * 2, r.Y + o * 2, r.Width, r.Height), flags);
+                break;
+            case SkinStyle.Rebel:
+                Label(g, text, font, Accent, new Rectangle(r.X + o * 2, r.Y + o, r.Width, r.Height), flags);
+                break;
+            case SkinStyle.Acid: // acid underline block under the figure
+                Label(g, text, font, Alpha(Alt, 160), new Rectangle(r.X + o, r.Y + o, r.Width, r.Height), flags);
+                break;
+            case SkinStyle.Adaptive:
+                Label(g, text, font, Alpha(Accent, 120), new Rectangle(r.X, r.Y + o, r.Width, r.Height), flags);
+                break;
+        }
+        Label(g, text, font, color, r, flags);
+    }
+
+    /// <summary>Animated skin backdrop behind a container's children: CRT scanlines and slow-moving scan bars.
+    /// Returns false when the active skin has none (Ember), so callers clear to their plain colour.</summary>
+    public static bool Backdrop(Graphics g, Rectangle r)
+    {
+        if (Skin is not { } skin) return false;
+        g.Clear(Bg);
+        double t = Look.ReduceMotion ? 0 : BackdropClock.Elapsed.TotalSeconds; int h = Math.Max(1, r.Height), w = Math.Max(1, r.Width);
+        switch (skin.Style)
+        {
+            case SkinStyle.Netrunner:
+            {
+                using (var scan = new Pen(Color.FromArgb(10, 255, 255, 255))) for (int y = r.Top - r.Top % 3; y < r.Bottom; y += 3) g.DrawLine(scan, r.Left, y, r.Right, y);
+                int y1 = (int)(t * S(90) % (h + S(80))) - S(40), y2 = (int)((t * S(37) + h / 2.0) % (h + S(120))) - S(60);
+                using (var glow = new LinearGradientBrush(new Rectangle(r.Left, y1 - S(24), w, S(48)), Color.Transparent, Alpha(Alt, 40), 90f) { WrapMode = WrapMode.TileFlipY })
+                    g.FillRectangle(glow, r.Left, y1 - S(24), r.Width, S(24));
+                using (var bar = new SolidBrush(Alpha(Alt, 110))) g.FillRectangle(bar, r.Left, y1, r.Width, Math.Max(1, S(2)));
+                using (var band = new SolidBrush(Alpha(Alt2, 22))) g.FillRectangle(band, r.Left, y2, r.Width, S(18));
+                break;
+            }
+            case SkinStyle.Acid:
+            {
+                // Technical grid plus a slow barcode strip drifting sideways.
+                using (var grid = new Pen(Color.FromArgb(14, 255, 255, 255))) { for (int x = 0; x < w; x += S(24)) g.DrawLine(grid, x, r.Top, x, r.Bottom); for (int y = 0; y < h; y += S(24)) g.DrawLine(grid, r.Left, y, r.Right, y); }
+                int y0 = (int)(t * S(26) % (h + S(40))) - S(20);
+                using var bars = new SolidBrush(Alpha(Accent, 60)); var rnd = new Random(3);
+                for (int x = -(int)(t * S(40) % S(64)); x < w; ) { int bw = rnd.Next(1, 4) * Math.Max(1, S(2)); g.FillRectangle(bars, x, y0, bw, S(14)); x += bw + rnd.Next(1, 4) * Math.Max(1, S(2)); }
+                break;
+            }
+            case SkinStyle.Fighter:
+            {
+                // Diagonal speed lines streaming past.
+                using var pen = new Pen(Color.FromArgb(16, 255, 255, 255), S(2f));
+                int step = S(38), shift = (int)(t * S(160) % step);
+                for (int x = -h + shift; x < w + h; x += step) g.DrawLine(pen, x, r.Bottom, x + h / 2, r.Top);
+                break;
+            }
+            case SkinStyle.Rebel:
+            {
+                // A tilted black band sweeping slowly down the red.
+                int y = (int)(t * S(30) % (h + S(200))) - S(100);
+                using var band = new SolidBrush(Color.FromArgb(70, Accent));
+                g.FillPolygon(band, [new Point(r.Left, y + S(60)), new Point(r.Right, y), new Point(r.Right, y + S(46)), new Point(r.Left, y + S(106))]);
+                break;
+            }
+            case SkinStyle.Adaptive:
+            {
+                // A soft glow of the game colour drifting across.
+                float cx = (float)(w * (0.5 + 0.4 * Math.Sin(t * 0.25))), cy = (float)(h * (0.4 + 0.3 * Math.Cos(t * 0.19)));
+                using var path = new GraphicsPath(); path.AddEllipse(cx - S(260), cy - S(260), S(520), S(520));
+                using var glow = new PathGradientBrush(path) { CenterColor = Alpha(Accent, 38), SurroundColors = [Color.Transparent] };
+                g.FillPath(glow, path);
+                break;
+            }
+        }
+        return true;
+    }
+    public static readonly System.Diagnostics.Stopwatch BackdropClock = System.Diagnostics.Stopwatch.StartNew();
+
     public static void Wrap(Graphics g, string text, Font font, Color color, Rectangle r) =>
         TextRenderer.DrawText(g, text, font, r, color, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
     public static Size Measure(string text, Font font) => TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);

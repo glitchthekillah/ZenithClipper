@@ -60,7 +60,7 @@ public sealed class PanelForm : Form
     ZSlider quality = null!;
     ZToggle captureAudio = null!, reduceMotion = null!, startWithWindows = null!, recordOnStart = null!, clipSaveSound = null!;
     AccentSwatches accentPicker = null!;
-    ZChips tone = null!;
+    ZChips tone = null!, skin = null!;
     ZField excludedField = null!;
     HotkeyBox clipKey = null!, panelKey = null!;
     readonly Banner hotkeyWarning = new();
@@ -196,7 +196,7 @@ public sealed class PanelForm : Form
         history = new() { Segmented = true }; disk = new() { Segmented = true }; defaultLength = new() { Segmented = true };
         resolution = new() { Segmented = true }; frameRate = new() { Segmented = true }; encoder = new() { Segmented = true }; monitor = new() { Segmented = true }; backend = new() { Segmented = true };
         quality = new(10, 40, 20);
-        captureAudio = new(); reduceMotion = new(); startWithWindows = new(); recordOnStart = new(); clipSaveSound = new(); accentPicker = new(); tone = new() { Segmented = true };
+        captureAudio = new(); reduceMotion = new(); startWithWindows = new(); recordOnStart = new(); clipSaveSound = new(); accentPicker = new(); tone = new() { Segmented = true }; skin = new();
         excludedField = new("Spotify, Discord");
         clipKey = new(); panelKey = new();
         applyText = new("", Theme.Small, Theme.Muted);
@@ -583,10 +583,30 @@ public sealed class PanelForm : Form
         foreach (var t in Appearance.Tones) tone.Add(t, t);
         lookCard.Add(new SettingRow("Background", "Graphite is neutral, Midnight leans blue, Slate is lighter, Black suits OLED screens.", tone, 380));
         lookCard.Add(new SettingRow("Reduce motion", "Turns off button and panel animations in the editor.", reduceMotion, 44));
-        accentPicker.Picked += hex => ApplyLook(Theme.Look with { Accent = hex });
+        foreach (var s in Skins.Names) skin.Add(s, s);
+        lookCard.Add(new SettingRow("Skin (dev)", "Supporter Pack skins restyle the panel, editor, save moment and sounds. Fonts switch after a restart.", skin, 380));
+        skin.SelectionChanged += (_, _) =>
+        {
+            if (loadingSettings || skin.SelectedValue is not string s || s == Theme.Look.Skin) return;
+            ApplyLook(Theme.Look with { Skin = s });
+            accentPicker.SetSelected(Theme.Look.SkinSpec is { } now ? $"#{now.Accent.R:X2}{now.Accent.G:X2}{now.Accent.B:X2}" : Theme.Look.Accent);
+            ShowToast("Skin saved. Close and reopen ZenithClipper to switch fonts and shapes everywhere.", Banner.Tone.Info, "Preview save", () => SkinMoment.Preview());
+        };
+        skin.Select(Theme.Look.Skin);
+        var skinReset = new ZButton("Use skin's own", ButtonKind.Secondary, Glyphs.Refresh) { AutoWidth = false, Width = Theme.S(190) };
+        skinReset.Click += (_, _) =>
+        {
+            if (Theme.Look.SkinSpec == null) { ShowToast("Pick a skin first. Ember uses the accent above.", Banner.Tone.Info); return; }
+            ApplyLook(Theme.Look with { SkinAccent = null });
+            var own = Theme.Look.SkinSpec!;
+            accentPicker.SetSelected($"#{own.Accent.R:X2}{own.Accent.G:X2}{own.Accent.B:X2}");
+        };
+        lookCard.Add(new SettingRow("Skin accent", "Drops your custom accent and goes back to the skin's original colours.", skinReset, 190));
+        // With a skin on, the accent recolours the skin (kept separately, so Ember keeps its own accent).
+        accentPicker.Picked += hex => ApplyLook(Theme.Look.SkinSpec != null ? Theme.Look with { SkinAccent = hex } : Theme.Look with { Accent = hex });
         tone.SelectionChanged += (_, _) => { if (!loadingSettings && tone.SelectedValue is string t) ApplyLook(Theme.Look with { Tone = t }); };
         reduceMotion.CheckedChanged += (_, _) => { if (!loadingSettings) ApplyLook(Theme.Look with { ReduceMotion = reduceMotion.Checked }); };
-        accentPicker.SetSelected(Theme.Look.Accent); tone.Select(Theme.Look.Tone); reduceMotion.SetSilently(Theme.Look.ReduceMotion);
+        accentPicker.SetSelected(Theme.Look.SkinSpec is { } sk ? $"#{sk.Accent.R:X2}{sk.Accent.G:X2}{sk.Accent.B:X2}" : Theme.Look.Accent); tone.Select(Theme.Look.Tone); reduceMotion.SetSilently(Theme.Look.ReduceMotion);
 
         var storage = view.Add(new AutoCard("Storage and app", Glyphs.Storage) { Subtitle = "Where clips are saved, diagnostics and quitting" });
         var folderButtons = new HRow(36) { Width = Theme.S(220) };
