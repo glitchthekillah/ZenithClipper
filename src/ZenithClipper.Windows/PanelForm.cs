@@ -410,6 +410,72 @@ public sealed class PanelForm : Form
         recent.Reveal += path => { try { Process.Start("explorer.exe", $"/select,\"{path}\""); } catch (System.ComponentModel.Win32Exception ex) { ShowToast(ex.Message, Banner.Tone.Error); } };
     }
 
+    /// <summary>Settings card for the Supporter Pack: sign in with a Zenith account, buy, and the pack unlocks on its own
+    /// as soon as the payment goes through (the page polls the account for a few minutes after opening checkout).</summary>
+    void BuildSupporterCard(VStack view)
+    {
+        var card = view.Add(new AutoCard("Supporter Pack", Glyphs.Palette) { Subtitle = "US$5 once. Skins, save moments and sounds, tied to your Zenith account." });
+        var status = card.Add(new ZLabel("", Theme.Body, Theme.Muted) { Wraps = true });
+        var signInRow = card.Add(new HRow(32));
+        var ident = signInRow.Add(new ZField("Email or username"), fill: true);
+        var pass = signInRow.Add(new ZField("Password"), fill: true);
+        pass.Box.UseSystemPasswordChar = true;
+        var signIn = signInRow.Add(new ZButton("Sign in", ButtonKind.Primary));
+        var actions = card.Add(new HRow(32));
+        var buy = actions.Add(new ZButton("Get it for US$5", ButtonKind.Primary));
+        var check = actions.Add(new ZButton("Check again", ButtonKind.Secondary, Glyphs.Refresh));
+        var signOut = actions.Add(new ZButton("Sign out", ButtonKind.Ghost) { Tag = "right" });
+        string? buyUrl = null;
+        var watch = new System.Windows.Forms.Timer { Interval = 5000 }; DateTime watchUntil = default;
+
+        void Show(ZenithAccount.Status? st, string? note = null)
+        {
+            bool inside = ZenithAccount.SignedIn;
+            signInRow.Visible = !inside; actions.Visible = inside;
+            bool owned = st?.Supporter ?? Supporter.Unlocked;
+            buy.Visible = inside && !owned; check.Visible = inside && !owned;
+            string who = ZenithAccount.Name.Length > 0 ? ZenithAccount.Name : "your Zenith account";
+            status.Text = note ?? (!inside ? "Sign in with your Zenith account. No account yet? Make one at account.glitchthekillah.com."
+                : owned ? $"Unlocked on {who}. Thank you for supporting ZenithClipper. Pick a skin under Appearance."
+                : $"Signed in as {who}. Buy once and it unlocks here by itself, usually within a few seconds.");
+            card.PerformLayout(); view.PerformLayout();
+        }
+        async Task Refresh(bool quiet)
+        {
+            try { var st = await ZenithAccount.CheckAsync(); buyUrl = st?.BuyUrl; Show(st); if (st?.Supporter == true && watch.Enabled) { watch.Stop(); ApplyLook(Theme.Look); ShowToast("Supporter Pack unlocked. Thank you!", Banner.Tone.Success); } }
+            catch (Exception ex) when (ex is AccountException or HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            { Show(null, quiet ? null : ex is AccountException ? ex.Message : "Couldn't reach Zenith accounts. Check your connection and try again."); }
+        }
+        async void SignInClick()
+        {
+            if (ident.Text.Trim().Length == 0 || pass.Text.Length == 0) { Show(null, "Enter your email or username and password."); return; }
+            signIn.Enabled = false; signIn.Text = "Signing in…";
+            try { await ZenithAccount.SignInAsync(ident.Text, pass.Text); pass.Text = ""; await Refresh(false); }
+            catch (Exception ex) when (ex is AccountException or HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or FormatException)
+            { Show(null, ex is AccountException ? ex.Message : "Couldn't reach Zenith accounts. Check your connection and try again."); }
+            finally { signIn.Enabled = true; signIn.Text = "Sign in"; }
+        }
+        signIn.Click += (_, _) => SignInClick();
+        pass.Box.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; SignInClick(); } };
+        buy.Click += (_, _) =>
+        {
+            if (buyUrl is null) { Show(null, "Checkout isn't available right now. Try again shortly."); return; }
+            Shell(buyUrl);
+            watchUntil = DateTime.UtcNow.AddMinutes(15); watch.Start();
+            Show(null, "Finish checkout in your browser. The pack unlocks here by itself once the payment goes through.");
+        };
+        watch.Tick += async (_, _) => { if (DateTime.UtcNow > watchUntil) { watch.Stop(); Show(null); return; } await Refresh(true); };
+        check.Click += async (_, _) => await Refresh(false);
+        signOut.Click += (_, _) =>
+        {
+            ZenithAccount.SignOut(); watch.Stop();
+            if (Theme.Look.Skin != Skins.Ember) { ApplyLook(Theme.Look); skin.Select(Skins.Ember); }
+            Show(null);
+        };
+        Show(null);
+        if (ZenithAccount.SignedIn) _ = Refresh(true);
+    }
+
     async Task SaveAsync()
     {
         if (!header.Ready || baseline is null || status is null) return;
@@ -584,15 +650,21 @@ public sealed class PanelForm : Form
         lookCard.Add(new SettingRow("Background", "Graphite is neutral, Midnight leans blue, Slate is lighter, Black suits OLED screens.", tone, 380));
         lookCard.Add(new SettingRow("Reduce motion", "Turns off button and panel animations in the editor.", reduceMotion, 44));
         foreach (var s in Skins.Names) skin.Add(s, s);
-        lookCard.Add(new SettingRow("Skin (dev)", "Supporter Pack skins restyle the panel, editor, save moment and sounds. Fonts switch after a restart.", skin, 380));
+        lookCard.Add(new SettingRow("Skin", "Supporter Pack skins restyle the panel, editor, save moment and sounds. Fonts switch after a restart.", skin, 380));
         skin.SelectionChanged += (_, _) =>
         {
             if (loadingSettings || skin.SelectedValue is not string s || s == Theme.Look.Skin) return;
+            if (s != Skins.Ember && !Supporter.Unlocked)
+            {
+                skin.Select(Theme.Look.Skin);
+                ShowToast("Skins come with the Supporter Pack. Get it below, under Supporter Pack.", Banner.Tone.Info);
+                return;
+            }
             ApplyLook(Theme.Look with { Skin = s });
             accentPicker.SetSelected(Theme.Look.SkinSpec is { } now ? $"#{now.Accent.R:X2}{now.Accent.G:X2}{now.Accent.B:X2}" : Theme.Look.Accent);
             ShowToast("Skin saved. Close and reopen ZenithClipper to switch fonts and shapes everywhere.", Banner.Tone.Info, "Preview save", () => SkinMoment.Preview());
         };
-        skin.Select(Theme.Look.Skin);
+        skin.Select(Supporter.Unlocked ? Theme.Look.Skin : Skins.Ember);
         var skinReset = new ZButton("Use skin's own", ButtonKind.Secondary, Glyphs.Refresh) { AutoWidth = false, Width = Theme.S(190) };
         skinReset.Click += (_, _) =>
         {
@@ -602,6 +674,7 @@ public sealed class PanelForm : Form
             accentPicker.SetSelected($"#{own.Accent.R:X2}{own.Accent.G:X2}{own.Accent.B:X2}");
         };
         lookCard.Add(new SettingRow("Skin accent", "Drops your custom accent and goes back to the skin's original colours.", skinReset, 190));
+        BuildSupporterCard(view);
         // With a skin on, the accent recolours the skin (kept separately, so Ember keeps its own accent).
         accentPicker.Picked += hex => ApplyLook(Theme.Look.SkinSpec != null ? Theme.Look with { SkinAccent = hex } : Theme.Look with { Accent = hex });
         tone.SelectionChanged += (_, _) => { if (!loadingSettings && tone.SelectedValue is string t) ApplyLook(Theme.Look with { Tone = t }); };
