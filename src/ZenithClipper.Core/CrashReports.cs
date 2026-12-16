@@ -13,7 +13,7 @@ namespace ZenithClipper;
 /// </summary>
 public static class CrashReports
 {
-    const string Url = "https://accounts.glitchthekillah.com/v1/report";
+    const string Url = "https://accounts.zenithapp.dev/v1/report";
     static string Dir => Path.Combine(AppPaths.Root, "reports");
     static string ChoiceFile => Path.Combine(Dir, "choice.txt");
     static int installed;

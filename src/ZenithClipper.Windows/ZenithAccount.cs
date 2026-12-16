@@ -10,7 +10,7 @@ namespace ZenithClipper;
 /// leaves this PC, only a key derived from it. The session token is kept in the user's own app data folder.</summary>
 static class ZenithAccount
 {
-    const string Api = "https://accounts.glitchthekillah.com/v1";
+    const string Api = "https://accounts.zenithapp.dev/v1";
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     static string TokenPath => Path.Combine(AppPaths.Root, "account.txt");
 
