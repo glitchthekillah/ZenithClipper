@@ -435,7 +435,7 @@ public sealed class PanelForm : Form
             bool owned = st?.Supporter ?? Supporter.Unlocked;
             buy.Visible = inside && !owned; check.Visible = inside && !owned;
             string who = ZenithAccount.Name.Length > 0 ? ZenithAccount.Name : "your Zenith account";
-            status.Text = note ?? (!inside ? "Sign in with your Zenith account. No account yet? Make one at account.glitchthekillah.com."
+            status.Text = note ?? (!inside ? "Sign in with your Zenith account. No account yet? Make one at account.zenithapp.dev."
                 : owned ? $"Unlocked on {who}. Thank you for supporting ZenithClipper. Pick a skin under Appearance."
                 : $"Signed in as {who}. Buy once and it unlocks here by itself, usually within a few seconds.");
             card.PerformLayout(); view.PerformLayout();
