@@ -2,7 +2,7 @@
 
 What ZenithClipper does today. Keep this up to date with every change that adds, changes or removes a feature.
 
-Platforms: Windows (installer, portable zip), Linux (AppImage, .deb, tar.gz), Mac (beta, ScreenCaptureKit, menu bar app). Site: zenithclipper.glitchthekillah.com.
+Platforms: Windows (installer, portable zip), Linux (AppImage, .deb, tar.gz), Mac (beta, ScreenCaptureKit, menu bar app). Site: clipper.zenithapp.dev.
 
 ## Recording
 - Instant replay recorder with a set history length; save the last moments as a clip (standard MP4).
