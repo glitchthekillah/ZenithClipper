@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using ZenithClipper.Windows.Media;
@@ -420,6 +420,9 @@ public sealed class PanelForm : Form
         var ident = signInRow.Add(new ZField("Email or username"), fill: true);
         var pass = signInRow.Add(new ZField("Password"), fill: true);
         pass.Box.UseSystemPasswordChar = true;
+        // Only shown when the account has two-factor sign-in on
+        var code = signInRow.Add(new ZField("Authenticator code"), fill: true);
+        code.Visible = false;
         var signIn = signInRow.Add(new ZButton("Sign in", ButtonKind.Primary));
         var actions = card.Add(new HRow(32));
         var buy = actions.Add(new ZButton("Get it for US$5", ButtonKind.Primary));
@@ -450,13 +453,17 @@ public sealed class PanelForm : Form
         {
             if (ident.Text.Trim().Length == 0 || pass.Text.Length == 0) { Show(null, "Enter your email or username and password."); return; }
             signIn.Enabled = false; signIn.Text = "Signing in…";
-            try { await ZenithAccount.SignInAsync(ident.Text, pass.Text); pass.Text = ""; await Refresh(false); }
+            try { await ZenithAccount.SignInAsync(ident.Text, pass.Text, code.Visible ? code.Text : ""); pass.Text = ""; code.Text = ""; code.Visible = false; await Refresh(false); }
             catch (Exception ex) when (ex is AccountException or HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or FormatException)
-            { Show(null, ex is AccountException ? ex.Message : "Couldn't reach Zenith accounts. Check your connection and try again."); }
+            {
+                if (ex is AccountException { TwoFactor: true }) { code.Visible = true; signInRow.PerformLayout(); card.PerformLayout(); code.Box.Focus(); }
+                Show(null, ex is AccountException ? ex.Message : "Couldn't reach Zenith accounts. Check your connection and try again.");
+            }
             finally { signIn.Enabled = true; signIn.Text = "Sign in"; }
         }
         signIn.Click += (_, _) => SignInClick();
         pass.Box.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; SignInClick(); } };
+        code.Box.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; SignInClick(); } };
         buy.Click += (_, _) =>
         {
             if (buyUrl is null) { Show(null, "Checkout isn't available right now. Try again shortly."); return; }
