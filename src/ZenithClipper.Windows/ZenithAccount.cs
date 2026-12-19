@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
@@ -19,14 +19,16 @@ static class ZenithAccount
 
     public sealed record Status(bool Supporter, string? BuyUrl, string Name);
 
-    public static async Task SignInAsync(string ident, string password)
+    public static async Task SignInAsync(string ident, string password, string code = "")
     {
         ident = ident.Trim();
         using var pre = await Post("/prelogin", new() { ["email"] = ident });
         byte[] salt = Convert.FromBase64String(pre.RootElement.GetProperty("salt").GetString() ?? "");
         // PBKDF2-SHA256, 310000 rounds, 64 bytes; the first half proves who you are (matches the account portal)
         byte[] bits = await Task.Run(() => Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(password.Normalize(NormalizationForm.FormKC)), salt, 310_000, HashAlgorithmName.SHA256, 64));
-        using var login = await Post("/login", new() { ["email"] = ident, ["auth"] = Convert.ToBase64String(bits, 0, 32), ["device"] = $"ZenithClipper on {Environment.MachineName}" });
+        var body = new Dictionary<string, string> { ["email"] = ident, ["auth"] = Convert.ToBase64String(bits, 0, 32), ["device"] = $"ZenithClipper on {Environment.MachineName}" };
+        if (code.Trim().Length > 0) body["code"] = code.Trim(); // two-factor sign-in is on for this account
+        using var login = await Post("/login", body);
         string token = login.RootElement.GetProperty("token").GetString() ?? throw new AccountException("Sign-in didn't work. Try again.");
         Directory.CreateDirectory(AppPaths.Root);
         File.WriteAllText(TokenPath, token);
@@ -62,13 +64,19 @@ static class ZenithAccount
         using var res = await Http.PostAsync(Api + path, content);
         var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
         if (res.IsSuccessStatusCode) return doc;
-        string msg = Error(doc) ?? "Sign-in didn't work. Try again."; doc.Dispose();
-        throw new AccountException(msg);
+        string msg = Error(doc) ?? "Sign-in didn't work. Try again.";
+        bool twoFactor = doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("twoFactor", out var tf) && tf.ValueKind == JsonValueKind.True;
+        doc.Dispose();
+        throw new AccountException(msg) { TwoFactor = twoFactor };
     }
     static string? Error(JsonDocument doc) => doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var e) ? e.GetString() : null;
 }
 
-sealed class AccountException(string message) : Exception(message);
+sealed class AccountException(string message) : Exception(message)
+{
+    /// <summary>The account has two-factor sign-in on and needs the code from the authenticator app</summary>
+    public bool TwoFactor { get; init; }
+}
 
 [System.Text.Json.Serialization.JsonSerializable(typeof(Dictionary<string, string>))]
 sealed partial class AccountJson : System.Text.Json.Serialization.JsonSerializerContext;
