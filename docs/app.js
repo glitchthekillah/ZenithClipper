@@ -138,7 +138,7 @@ const reelItems = [['clutch.', 'hero'], ['combo.', 'fighter'], ['hole-in-one.', 
 $('#reel').innerHTML = reelItems.map(([w]) => `<li>${w}</li>`).join('');
 $('#hero-bg').innerHTML = reelItems.map(([, k], i) => `<video src="media/${k}.mp4" poster="media/${k === 'hero' ? 'hero' : k}.jpg" muted loop playsinline preload="${i === 0 ? 'auto' : 'none'}"${i === 0 ? ' class="on"' : ''}></video>`).join('');
 const bgv = $$('#hero-bg video'); let ri = 0;
-function reelTo(i) { ri = i; $('#reel').style.transform = `translateY(${-i * 1.15}em)`; bgv.forEach((v, k) => { v.classList.toggle('on', k === i); if (k === i) { v.preload = 'auto'; v.play().catch(() => {}); } }); }
+function reelTo(i) { ri = i; $('#reel').style.transform = `translateY(${-i * 1.15}em)`; bgv.forEach((v, k) => { v.classList.toggle('on', k === i); if (k === i) { v.preload = 'auto'; v.play().catch(() => {}); } else if (!v.paused) setTimeout(() => { if (ri !== k) v.pause(); }, 1600); }); }
 
 /* ---------- Split text for reveals ---------- */
 $$('.split').forEach((el) => {
