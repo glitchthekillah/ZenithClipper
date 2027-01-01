@@ -14,7 +14,11 @@ using Control = Avalonia.Controls.Control;
 internal sealed class CropOverlay : Control
 {
     readonly EditorWindow owner;
-    public CropOverlay(EditorWindow owner) { this.owner = owner; IsHitTestVisible = false; ClipToBounds = true; }
+    public CropOverlay(EditorWindow owner)
+    {
+        this.owner = owner; IsHitTestVisible = false; ClipToBounds = true;
+        PointerCaptureLost += (_, _) => { if (grab is not null) { grab = null; (left, right, top, bottom) = startCrop; InvalidateVisual(); } }; // cut off: back to where it was
+    }
     public Guid? ClipId; public int FrameWidth = 1920, FrameHeight = 1080;
     public ClipTransform? Transform;
     double left, right, top, bottom; string? grab; Point grabStart; (double L, double R, double T, double B) startCrop;

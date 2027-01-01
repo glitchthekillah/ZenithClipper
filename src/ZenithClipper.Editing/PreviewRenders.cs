@@ -27,6 +27,9 @@ public static class PreviewRenders
         var json = JsonSerializer.Serialize(new { v = 1, s.Width, s.Height, s.Fps, from, to, tracks, media, nested = nested.Select(n => new { n.Id, n.Width, n.Height, n.Fps, n.Tracks }) });
         return Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(json)))[..20];
     }
+    /// <summary>A file the editor rendered itself. A project can come from somebody else and name any file here, and these get deleted.</summary>
+    public static bool Ours(PreviewRender r) => r.Key.Length > 0 && Path.GetFileName(r.Path) == r.Key + ".mp4" && Path.GetFileName(Path.GetDirectoryName(r.Path)) == "Preview Files";
+
     public static IEnumerable<PreviewRender> Valid(EditProject p, EditSequence s) =>
         s.Previews.Where(r => r.To > r.From && File.Exists(r.Path) && Key(p, s, r.From, r.To) == r.Key);
 

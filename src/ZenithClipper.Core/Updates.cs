@@ -45,9 +45,13 @@ public static class Updates
         return http;
     }
 
+    /// <summary>Whether the last check got an answer. When it didn't, null from CheckAsync does not mean this is the newest.</summary>
+    public static bool Answered { get; private set; }
+
     /// <summary>The newest release if it is newer than this build, otherwise null. Never throws for network trouble.</summary>
     public static async Task<UpdateInfo?> CheckAsync(CancellationToken cancel = default)
     {
+        Answered = false;
         try
         {
             using var response = await Http.GetAsync($"https://api.github.com/repos/{Repository}/releases/latest", cancel);
@@ -55,6 +59,7 @@ public static class Updates
             using var doc = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(cancel));
             var root = doc.RootElement;
             string tag = root.GetProperty("tag_name").GetString() ?? "";
+            Answered = true;
             if (root.TryGetProperty("draft", out var draft) && draft.GetBoolean()) return null;
             if (Parse(tag.TrimStart('v')) is not { } version || version <= Current) { SaveState(State with { LastCheck = DateTime.UtcNow }); return null; }
             string page = root.TryGetProperty("html_url", out var url) ? url.GetString() ?? ReleasesPage : ReleasesPage;

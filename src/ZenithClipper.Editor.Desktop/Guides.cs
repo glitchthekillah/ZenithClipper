@@ -15,7 +15,11 @@ internal sealed class GuidesOverlay : Avalonia.Controls.Control, ICustomHitTest
     internal bool ShowRulers, ShowGuides = true, Locked;
     internal int FrameWidth = 1920, FrameHeight = 1080;
     int dragging = -1; bool newVertical; MonitorGuide? fresh;
-    public GuidesOverlay(EditorWindow owner) { this.owner = owner; ClipToBounds = true; }
+    public GuidesOverlay(EditorWindow owner)
+    {
+        this.owner = owner; ClipToBounds = true;
+        PointerCaptureLost += (_, _) => { if (dragging >= 0) { dragging = -1; fresh = null; InvalidateVisual(); } }; // cut off: back to where it was
+    }
     List<MonitorGuide> Guides => owner.CurrentGuides;
     Rect Picture()
     {

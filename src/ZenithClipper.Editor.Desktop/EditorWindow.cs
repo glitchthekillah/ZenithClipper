@@ -201,7 +201,7 @@ public sealed partial class EditorWindow : Window
         autosave.Tick += (_, _) => { if (session.Dirty) try { ProjectStore.SaveAutosave(RecoveryPath(), Project); } catch (Exception ex) { status.Text = "Autosave: " + ex.Message; } };
         autosave.Start();
         Closing += (_, e) => { if (!closingApproved) { e.Cancel = true; Run(ConfirmClose); } };
-        Closed += (_, _) => { editorClosed = true; try { voiceOver?.Kill(true); } catch (InvalidOperationException) { } InvalidatePreview(); autosave.Stop(); exportCancellation?.Cancel(); engine.Dispose(); bitmap?.Dispose(); };
+        Closed += (_, _) => { editorClosed = true; try { voiceOver?.Kill(true); } catch (InvalidOperationException) { } InvalidatePreview(); autosave.Stop(); meterTimer?.Stop(); StopShuttle(); timeline.StopListening(); exportCancellation?.Cancel(); engine.Dispose(); bitmap?.Dispose(); };
     }
     Avalonia.Controls.Control MenuBar()
     {
@@ -261,7 +261,8 @@ public sealed partial class EditorWindow : Window
         }
         catch (Exception) { }
     }
-    void Change(string name, Action<EditProject> action)
+    /// <summary>False when it couldn't be done; the reason is in the status line then.</summary>
+    bool Change(string name, Action<EditProject> action)
     {
         try
         {
@@ -270,8 +271,9 @@ public sealed partial class EditorWindow : Window
             if (sourceMode && !sourceEditing) ShowProgram();
             session.Execute(name, action);
             Refresh(true);
+            return true;
         }
-        catch (Exception ex) { status.Text = ex.Message; if (ex is not (ArgumentException or InvalidOperationException)) Log(ex); }
+        catch (Exception ex) { status.Text = ex.Message; if (ex is not (ArgumentException or InvalidOperationException)) Log(ex); return false; }
     }
     void Refresh(bool graphChanged = false)
     {
@@ -281,7 +283,7 @@ public sealed partial class EditorWindow : Window
             graphRevision++;
             InvalidatePreview();
         }
-        Title = $"{Project.Name}{(session.Dirty ? " *" : "")} — ZenithClipper Editor";
+        Title = $"{Project.Name}{(session.Dirty ? " *" : "")} · ZenithClipper Editor";
         UpdateChrome();
         if (selectedTrack is null || !Sequence.Tracks.Any(t => t.Id == selectedTrack))
             selectedTrack = Sequence.Tracks.FirstOrDefault()?.Id;
@@ -405,21 +407,26 @@ public sealed partial class EditorWindow : Window
         selectedClip = null;
         Refresh(true);
         var missing = Project.Media.Where(m => !string.IsNullOrEmpty(m.Path) && !File.Exists(m.Path)).ToList();
-        status.Text = missing.Count == 0 ? "Opened " + path : $"{missing.Count} media files are missing. Use Relink in the library menu.";
+        status.Text = missing.Count == 0 ? "Opened " + path : Missing(missing.Count);
         if (missing.Count > 0)
             Run(() => Relink(missing));
     }
+    static string Missing(int n) => $"{n} media file{(n == 1 ? " is" : "s are")} missing. Pick where {(n == 1 ? "it is" : "they are")} now, or open the project again later to be asked.";
     async Task Relink(List<MediaAsset> missing)
     {
+        var destination = session;
         foreach (var media in missing)
         {
             var files = await StorageProvider.OpenFilePickerAsync(new()
             {
                 Title = "Locate missing media: " + media.Name
             });
+            CheckImportDestination(destination);
             if (files.FirstOrDefault()?.TryGetLocalPath() is { } path)
                 Change("Relink media", p => p.Media.First(m => m.Id == media.Id).Path = path);
         }
+        int left = Project.Media.Count(m => !string.IsNullOrEmpty(m.Path) && !File.Exists(m.Path));
+        status.Text = left == 0 ? "Every media file is found. Save the project to keep it." : Missing(left);
     }
     string RecoveryPath() => projectPath ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZenithClipper", UntitledName);
     async Task Recover()

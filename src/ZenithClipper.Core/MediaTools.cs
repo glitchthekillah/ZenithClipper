@@ -83,9 +83,9 @@ public sealed record EditRequest(string Input, string Output)
     {
         if (Path.GetFullPath(Input).Equals(Path.GetFullPath(Output), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) throw new ArgumentException("Export must use a different file from the original.");
         if (!double.IsFinite(StartSeconds) || StartSeconds < 0 || DurationSeconds is { } d && (!double.IsFinite(d) || d <= 0)) throw new ArgumentException("Invalid trim times.");
-        if (!double.IsFinite(Volume) || Volume < 0 || Volume > 4 || !double.IsFinite(Speed) || Speed < .5 || Speed > 2) throw new ArgumentException("Volume must be 0–4 and speed 0.5–2.");
+        if (!double.IsFinite(Volume) || Volume < 0 || Volume > 4 || !double.IsFinite(Speed) || Speed < .5 || Speed > 2) throw new ArgumentException("Volume must be 0 to 4 and speed 0.5 to 2.");
         if (CropWidth < 0 || CropHeight < 0 || CropX < 0 || CropY < 0 || (CropWidth == 0) != (CropHeight == 0) || CropWidth % 2 != 0 || CropHeight % 2 != 0 || OutputWidth < 0 || OutputWidth % 2 != 0) throw new ArgumentException("Crop needs positive even width and height, or both zero.");
-        if (Quality is < 0 or > 51) throw new ArgumentException("Quality must be 0–51.");
+        if (Quality is < 0 or > 51) throw new ArgumentException("Quality must be 0 to 51.");
     }
 }
 

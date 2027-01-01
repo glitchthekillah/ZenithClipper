@@ -3,6 +3,10 @@ using ZenithClipper;
 if(args.FirstOrDefault()=="-hide_banner") { await Task.Delay(TimeSpan.FromSeconds(20)); return 0; }
 var tests = new (string, Action)[] {
     ("duration supports seconds and hours", () => { new Settings { ClipSeconds = 1, BufferSeconds = 3600 }.Validate(); }),
+    ("reports hold no folders or clip names", () => {
+        Equal("Saved: [path]\nnext", CrashReports.Clean("Saved: D:\\Clips\\Some Game 2027.mp4\nnext")); Equal("open '[path]' failed", CrashReports.Clean("open '/mnt/x/My clip.mp4' failed"));
+        Equal("   at A.B() in C:\\src\\A.cs:line 5", CrashReports.Clean("   at A.B() in C:\\src\\A.cs:line 5")); Equal("see https://example.com/a", CrashReports.Clean("see https://example.com/a"));
+    }),
     ("duration rejects zero", () => Throws(() => new Settings { ClipSeconds = 0 }.Validate())),
     ("clip cannot exceed retention", () => Throws(() => new Settings { ClipSeconds = 61, BufferSeconds = 60 }.Validate())),
     ("disk cap rejects unbounded buffer", () => Throws(() => new Settings { MaxBufferMiB = 0 }.Validate())),

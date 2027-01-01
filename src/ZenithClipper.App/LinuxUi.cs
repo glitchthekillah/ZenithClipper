@@ -80,7 +80,7 @@ static class LinuxUi
         while (true)
         {
             var response = await Control.SendAsync(new("status")); var status = response.Status;
-            var choice = await Dialog("--list", "--title=ZenithClipper controls", $"--text={status?.State} — {status?.BufferedSeconds:F1}s buffered\n{status?.Error}", "--column=Action", "Save clip", "Pause capture", "Resume capture", "Settings", "Clip folder", "Microphone in clips", "Playback device", "Clip save sound", "Default clip save sound", "Startup", "Keyboard shortcuts", "Check for updates", "Open editor", "Open clips", "Quit engine", "--height=480", "--width=600");
+            var choice = await Dialog("--list", "--title=ZenithClipper controls", $"--text={status?.State} · {status?.BufferedSeconds:F1}s buffered\n{status?.Error}", "--column=Action", "Save clip", "Pause capture", "Resume capture", "Settings", "Clip folder", "Microphone in clips", "Playback device", "Clip save sound", "Default clip save sound", "Startup", "Keyboard shortcuts", "Check for updates", "Open editor", "Open clips", "Quit engine", "--height=480", "--width=600");
             if (choice == null) return;
             try
             {
@@ -222,7 +222,7 @@ static class LinuxUi
     static async Task UpdateAsync()
     {
         var update = await Updates.CheckAsync();
-        if (update is null) { await Dialog("--info", "--title=ZenithClipper", $"--text=You're up to date (version {Updates.Current.ToString(3)})."); return; }
+        if (update is null) { await Dialog("--info", "--title=ZenithClipper", Updates.Answered ? $"--text=You're up to date (version {Updates.Current.ToString(3)})." : "--text=Couldn't check for updates. Check your connection and try again."); return; }
         bool self = Updates.CanSelfUpdate && update.DownloadUrl is not null;
         if (await Dialog("--question", "--title=ZenithClipper update", $"--text=ZenithClipper {update.Version.ToString(3)} is available.", $"--ok-label={(self ? "Update now" : "Open download page")}", "--cancel-label=Later") == null) return;
         if (!self) { using var _ = Process.Start(new ProcessStartInfo("xdg-open") { ArgumentList = { update.PageUrl } }); return; }

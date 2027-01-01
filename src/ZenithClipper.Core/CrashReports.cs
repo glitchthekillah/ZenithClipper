@@ -82,8 +82,10 @@ public static class CrashReports
 
     static string Trim(string s, int n) => s.Length <= n ? s : s[..n];
     // Paths, user names and email addresses can identify someone: strip them before anything is saved
-    static string Clean(string s)
+    internal static string Clean(string s)
     {
+        // A folder to the end of its line or quote, names of clips included. Lines of a stack keep theirs: those are this app's own source
+        s = Regex.Replace(s, @"(?m)^(?!\s+at ).*$", m => Regex.Replace(m.Value, @"(?:\b[A-Za-z]:[\\/](?!/)|\\\\|/(?:home|Users|mnt|media|run|srv|data|var|tmp|Volumes)/)[^""'\n]*", "[path]"));
         foreach (var v in new[] { Environment.UserName, Environment.GetEnvironmentVariable("HOME"), Environment.GetEnvironmentVariable("USERPROFILE") })
             if (!string.IsNullOrEmpty(v) && v.Length > 2) s = s.Replace(v, "[user]", StringComparison.OrdinalIgnoreCase);
         s = Regex.Replace(s, @"[\w.+-]+@[\w-]+\.[\w.]+", "[email]");

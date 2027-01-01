@@ -448,7 +448,7 @@ public sealed class EditorForm : Form
             await Task.Run(() => Editor.ExportAsync(settings, request, exportCts.Token));
             lastExport = dialog.FileName;
             result.Show($"Exported {Path.GetFileName(dialog.FileName)} in {watch.Elapsed.TotalSeconds:0.0}s.", Banner.Tone.Success, "Show");
-            await library.LoadAsync(settings); library.Highlight(path);
+            _ = library.LoadAsync(settings); library.Highlight(path); // the pictures fill in by themselves
         }
         catch (OperationCanceledException) { result.Show("Export cancelled. Nothing was written and the original is untouched.", Banner.Tone.Info); }
         catch (Exception ex) when (ex is IOException or ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { result.Show("Export failed: " + ex.Message, Banner.Tone.Error); }
@@ -470,7 +470,7 @@ public sealed class EditorForm : Form
         if (File.Exists(next)) { result.Show("A clip with that name already exists.", Banner.Tone.Warning); return; }
         if (target == path) { SetPlaying(false); }
         try { File.Move(target, next); } catch (IOException ex) { result.Show(ex.Message, Banner.Tone.Error); return; }
-        await library.LoadAsync(settings);
+        _ = library.LoadAsync(settings);
         if (target == path) await OpenAsync(next);
     }
 

@@ -111,7 +111,7 @@ public sealed partial class EditorWindow
             case Key.OemPeriod when plain && !shift: SourceEdit(insert: false); return true;
             case Key.J when plain: Shuttle(-1); return true;
             case Key.K when plain && shift: StopShuttle(); Run(PlayAround); return true;
-            case Key.K when plain && !shift: StopShuttle(); if (playing) Run(TogglePlay); return true;
+            case Key.K when plain && !shift: StopShuttle(); if (playing || PlayLoading) Run(TogglePlay); return true;
             case Key.L when plain: Shuttle(1); return true;
             case Key.Q when plain && !shift: RippleToPlayhead(true); return true;
             case Key.W when plain && !shift: RippleToPlayhead(false); return true;
@@ -151,7 +151,7 @@ public sealed partial class EditorWindow
     }
 
     List<long> EditPoints() => Sequence.Tracks.Where(t => !t.Locked).SelectMany(t => t.Clips).SelectMany(c => new[] { c.Start, c.End }).Append(0L).Distinct().Order().ToList();
-    void MarksChanged() { timeline.Rebuild(); status.Text = markIn is null && markOut is null ? "In and Out cleared." : $"In {Clock(markIn ?? 0)} · Out {(markOut is { } o ? Clock(o) : "—")}"; }
+    void MarksChanged() { timeline.Rebuild(); status.Text = markIn is null && markOut is null ? "In and Out cleared." : $"In {Clock(markIn ?? 0)} · Out {(markOut is { } o ? Clock(o) : "not set")}"; }
     void MarkClip()
     {
         var clip = Sequence.Tracks.SelectMany(t => t.Clips).FirstOrDefault(c => c.Id == selectedClip) ?? Sequence.Tracks.FirstOrDefault(t => t.Id == selectedTrack)?.Clips.FirstOrDefault(c => c.Start <= playhead && c.End > playhead);
@@ -201,7 +201,7 @@ public sealed partial class EditorWindow
     void Shuttle(int direction)
     {
         // Premiere: L plays, pressing again doubles speed (up to 8x); J does the same in reverse; K stops.
-        if (direction > 0 && shuttleRate <= 0 && !playing) { shuttleRate = 1; Run(TogglePlay); return; }
+        if (direction > 0 && shuttleRate <= 0 && !playing) { shuttleRate = 1; Run(StartPlay); return; }
         if (direction > 0 && shuttleRate == 1 && playing) { Run(TogglePlay); shuttleRate = 2; }
         else if (Math.Sign(shuttleRate) == direction) shuttleRate = Math.Clamp(shuttleRate * 2, -8, 8);
         else shuttleRate = direction * (direction < 0 ? 1 : 2);

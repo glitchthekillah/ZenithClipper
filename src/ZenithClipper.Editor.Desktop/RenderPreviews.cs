@@ -40,8 +40,8 @@ public sealed partial class EditorWindow
 
     void DeleteRenderFiles()
     {
-        var sid = Sequence.Id; var files = Sequence.Previews.Select(r => r.Path).ToList();
-        if (files.Count == 0) { status.Text = "No preview files for this sequence."; return; }
+        var sid = Sequence.Id; var files = Sequence.Previews.Where(PreviewRenders.Ours).Select(r => r.Path).ToList();
+        if (Sequence.Previews.Count == 0) { status.Text = "No preview files for this sequence."; return; }
         Change("Delete render files", p => p.Sequences.First(s => s.Id == sid).Previews.Clear());
         int removed = 0;
         foreach (var f in files.Distinct()) try { if (File.Exists(f) && Project.Sequences.All(s => s.Previews.All(r => r.Path != f))) { File.Delete(f); removed++; } } catch (IOException) { } catch (UnauthorizedAccessException) { }

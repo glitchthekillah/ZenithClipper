@@ -99,9 +99,14 @@ public sealed partial class EditorWindow
             this.owner = owner;
             Background = ChromeBrush; ClipToBounds = true;
             PointerPressed += Pressed; PointerMoved += Moved; PointerReleased += Released;
-            PointerCaptureLost += (_, _) => { if (dragGroup is not null || scrubbing) { dragGroup = null; scrubbing = false; Rebuild(); } };
-            MediaPreviews.Updated += Rebuild;
+            // Cut off in the middle of a drag (another window came in front): everything goes back to where it was
+            PointerCaptureLost += (_, _) => { if (dragGroup is not null || scrubbing || gesture != Gesture.None) { dragGroup = null; scrubbing = false; gesture = Gesture.None; snapLine.IsVisible = false; dragBadge.IsVisible = false; Rebuild(); } };
+            // Not during a drag: that would put the clip back while you hold it. Letting go redraws anyway
+            MediaPreviews.Updated += PreviewsReady;
         }
+        void PreviewsReady() { if (dragGroup is null && gesture == Gesture.None) Rebuild(); }
+        /// <summary>The window is closed: nothing left to draw for.</summary>
+        internal void StopListening() => MediaPreviews.Updated -= PreviewsReady;
 
         public void Rebuild()
         {

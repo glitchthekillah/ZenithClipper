@@ -399,7 +399,7 @@ sealed class HotkeyBox : ZControl
         Theme.Fill(g, r, Theme.S(6f), listening ? Theme.Hover : Theme.Mix(Theme.Raised, Theme.Hover, HoverT));
         Theme.Stroke(g, r, Theme.S(6f), listening ? Theme.Accent : Theme.Line, listening ? Theme.S(1.5f) : 1);
         var inner = Rectangle.Round(RectangleF.Inflate(r, -Theme.S(8f), 0));
-        if (listening) { Theme.Label(g, Flash ?? "Press a shortcutâ€¦  Esc to cancel", Theme.Small, Flash != null ? Theme.Warn : Theme.Muted, inner); return; }
+        if (listening) { Theme.Label(g, Flash ?? "Press a shortcut…  Esc to cancel", Theme.Small, Flash != null ? Theme.Warn : Theme.Muted, inner); return; }
         int x = inner.X;
         foreach (string part in value.Split('+'))
         {
