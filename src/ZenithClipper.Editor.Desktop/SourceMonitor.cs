@@ -105,7 +105,7 @@ public sealed partial class EditorWindow
         Refresh(true);
     }
 
-    string SourceStatus() => $"Source · In {(sourceIn is { } i ? Clock(i) : "—")} · Out {(sourceOut is { } o ? Clock(o) : "—")} · , insert · . overwrite";
+    string SourceStatus() => $"Source · In {(sourceIn is { } i ? Clock(i) : "not set")} · Out {(sourceOut is { } o ? Clock(o) : "not set")} · , insert · . overwrite";
 
     /// <summary>Keys while the Source Monitor is showing. Transport keys drive the source; anything else returns to Program.</summary>
     bool HandleSourceKey(KeyEventArgs e)

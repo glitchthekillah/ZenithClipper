@@ -487,17 +487,24 @@ public sealed class PanelForm : Form
     {
         if (!header.Ready || baseline is null || status is null) return;
         int seconds = lengths.SelectedValue is int s && s > 0 ? s : settings.ClipSeconds;
+        // A clip can't be longer than what has been recorded so far
+        int had = (int)Math.Ceiling(status.BufferedSeconds), real = had > 0 ? Math.Min(seconds, had) : seconds;
         save.Enabled = false; save.Text = "Saving…";
         try
         {
             var response = await EngineClient.SendAsync(new("save", seconds));
             string path = response.Path ?? "";
-            ShowToast($"Saved {Theme.Span(seconds)} clip  ·  {Path.GetFileName(path)}", Banner.Tone.Success, "Edit", () => EngineClient.Editor(path));
+            ShowToast($"Saved {Theme.Span(real)} clip  ·  {Path.GetFileName(path)}", Banner.Tone.Success, "Edit", () => EngineClient.Editor(path));
         }
         finally { save.Enabled = true; UpdateSaveText(); }
     }
 
     // ---- One app instead of the whole screen ----
+    /// <summary>One app is picked but the whole screen is what's recorded: the app isn't open, or this PC's recorder can't do one app.</summary>
+    static string? WholeScreenAnyway(string app, RecorderStatus? s) =>
+        app.Length == 0 || s is not { Capturing: true } ? null
+        : s.Encoder != "NVENC native" ? "Recording the whole screen. One app needs Windows 11 24H2 and an NVIDIA graphics card."
+        : s.Notice?.Contains("isn't open", StringComparison.Ordinal) == true ? s.Notice : null;
     static string AppLabel(string app) => app.Length > 22 ? app[..21] + "…" : app;
     static string ScreenLabel(int monitor) => Screen.AllScreens.Length > 1 ? $"Screen {monitor + 1}" : "Whole screen";
     void LoadTarget()
@@ -517,7 +524,8 @@ public sealed class PanelForm : Form
         if (next == settings) return;
         await ConfigureAsync(next);
         LoadTarget();
-        ShowToast(c.IsScreen ? $"Recording {(Screen.AllScreens.Length > 1 ? $"screen {c.Monitor + 1}" : "the whole screen")}." : $"Recording only {c.App}, even when it's behind other windows. Sound still comes from every app. History before this was cleared.", Banner.Tone.Info);
+        string does = status is { Capturing: false, State: "Paused" } ? "Will record" : "Recording"; // paused: nothing is being recorded yet
+        ShowToast(c.IsScreen ? $"{does} {(Screen.AllScreens.Length > 1 ? $"screen {c.Monitor + 1}" : "the whole screen")}." : WholeScreenAnyway(c.App, status) ?? $"{does} only {c.App}, even when it's behind other windows. Sound still comes from every app. History before this was cleared.", Banner.Tone.Info);
     }
 
     async Task ChangeLengthAsync()
@@ -569,7 +577,7 @@ public sealed class PanelForm : Form
         settings = baseline = response.Settings ?? settings with { AppVolumes = volumes, MicrophoneVolume = mic };
         // An older recorder ignores levels it does not know about; say so instead of pretending.
         if (response.Settings is { } saved && volumes.Count > 0 && saved.AppVolumes.Count == 0)
-            ShowToast("Volume levels need the updated recorder. Run scripts\\package-windows.ps1 once to rebuild it.", Banner.Tone.Warning);
+            ShowToast("The recorder that's running is an older one without volume levels. Quit ZenithClipper and open it again.", Banner.Tone.Warning);
     }
     async Task ApplyAudioAsync()
     {
@@ -977,6 +985,7 @@ public sealed class PanelForm : Form
     {
         if (error.Contains("Could not open encoder", StringComparison.OrdinalIgnoreCase) || error.Contains("SubmitInput", StringComparison.OrdinalIgnoreCase))
             return "Capture couldn't start: the GPU encoder refused the stream. Try Retry, or in Settings switch Capture method to Compatibility or pick another encoder.";
+        if (error.Contains("low free", StringComparison.OrdinalIgnoreCase)) return "Recording stopped: the drive that holds the replay history is almost full. Free some space, then press Retry.";
         if (error.Contains("hardware encoder", StringComparison.OrdinalIgnoreCase)) return error;
         string line = error.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault(l => !l.StartsWith('[')) ?? error.Split('\n')[0];
         return "Capture stopped: " + (line.Length > 160 ? line[..160] + "…" : line);
@@ -995,7 +1004,8 @@ public sealed class PanelForm : Form
             finally { loadingSettings = false; }
             recordingDetail.Text = status!.Capturing
                 ? $"{status.Encoder?.ToUpperInvariant() ?? "GPU"}  ·  {(settings.OutputWidth == 0 ? "native resolution" : settings.OutputWidth + "px wide")}  ·  {(settings.Fps == 0 ? "display refresh" : settings.Fps + " fps")}"
-                : status.State == "Starting" ? "Starting capture…" : "Paused. Nothing is being recorded.";
+                : status.State == "Starting" ? "Starting capture…" : status.Error != null ? "Stopped by a problem. Nothing is being recorded." : "Paused. Nothing is being recorded.";
+            if (status.Capturing && WholeScreenAnyway(settings.CaptureApp, status) is { } whole) recordingDetail.Text = whole;
             string? problem = status.Error ?? status.Notice;
             bool hotkeyProblem = problem != null && problem.Contains("hotkey", StringComparison.OrdinalIgnoreCase);
             if (hotkeyProblem) hotkeyWarning.Show(problem!, Banner.Tone.Warning); else hotkeyWarning.Dismiss();
@@ -1051,7 +1061,7 @@ public sealed class PanelForm : Form
         if (!quiet) ShowToast("Checking for updates…", Banner.Tone.Info);
         update = await Updates.CheckAsync();
         if (IsDisposed) return;
-        if (update is null) { if (!quiet) ShowToast($"You're up to date (version {Updates.Current.ToString(3)}).", Banner.Tone.Success); return; }
+        if (update is null) { if (!quiet) { if (Updates.Answered) ShowToast($"You're up to date (version {Updates.Current.ToString(3)}).", Banner.Tone.Success); else ShowToast("Couldn't check for updates. Check your connection and try again.", Banner.Tone.Warning); } return; }
         if (install) { await InstallUpdateAsync(); return; }
         ShowToast($"ZenithClipper {update.Version.ToString(3)} is available.", Banner.Tone.Info, Updates.CanSelfUpdate ? "Update now" : "Download", async () => await InstallUpdateAsync(), sticky: true);
     }

@@ -236,7 +236,7 @@ public sealed class Recorder : IRecorderEngine
                     var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(session))!);
                     long total = catalog.Metrics().bytes;
                     if (drive.AvailableFreeSpace < 128L * 1024 * 1024 || total > settings.MaxBufferMiB * 1024 * 1024 + 128L * 1024 * 1024)
-                    { error = "Disk buffer limit or low free space reached; capture stopped."; await StopInternalAsync(); state = "Error"; }
+                    { error = drive.AvailableFreeSpace < 128L * 1024 * 1024 ? "Low free disk space; recording stopped." : "The replay history went past its disk limit; recording stopped."; await StopInternalAsync(); state = "Error"; }
                 }
                 finally { bufferLock.Release(); }
             }
