@@ -559,11 +559,10 @@ public sealed class PanelForm : Form
         if (name.Length == 0) return;
         audio.AddExcluded(name); addApp.Text = ""; UpdateAudioApply();
     }
+    static bool SameApps(IEnumerable<string> a, IEnumerable<string> b) => a.Order(StringComparer.OrdinalIgnoreCase).SequenceEqual(b.Order(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
     void UpdateAudioApply()
     {
-        var pending = audio.Excluded;
-        bool changed = !pending.Order(StringComparer.OrdinalIgnoreCase).SequenceEqual(settings.ExcludedApps.Order(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
-        if (changed) audioApply.Show("Applying audio changes starts a fresh replay buffer.", Banner.Tone.Warning, "Apply");
+        if (!SameApps(audio.Excluded, settings.ExcludedApps)) audioApply.Show("Applying audio changes starts a fresh replay buffer.", Banner.Tone.Warning, "Apply");
         else audioApply.Dismiss();
     }
     readonly System.Windows.Forms.Timer volumeDebounce = new() { Interval = 250 };
@@ -924,8 +923,14 @@ public sealed class PanelForm : Form
         next.Validate();
         string folder = clipFolder; bool picked = folder.Length > 0 && folder != settings.ClipDirectory && folder != next.ClipDirectory; // picked but not applied yet: stays picked
         var response = await EngineClient.SendAsync(new("configure", Settings: next));
+        // Apps kept out but not applied yet, and a level moved a moment ago, stay as they are on the rail
+        string[]? rules = homeBuilt && SameApps(next.ExcludedApps, settings.ExcludedApps) && !SameApps(audio.Excluded, settings.ExcludedApps) ? audio.Excluded.ToArray() : null;
+        Dictionary<string, int>? levels = homeBuilt && volumeDebounce.Enabled ? new(audio.Volumes, StringComparer.OrdinalIgnoreCase) : null;
+        int mic = homeBuilt ? audio.MicrophoneLevel : 0;
         settings = baseline = response.Settings ?? next;
         LoadHome();
+        if (rules is not null) { audio.SetRules(rules); UpdateAudioApply(); }
+        if (levels is not null) { audio.SetVolumes(levels); audio.SetMicrophone(settings.CaptureMicrophone, mic); }
         if (picked) clipFolder = folder;
         await PollAsync();
     }
