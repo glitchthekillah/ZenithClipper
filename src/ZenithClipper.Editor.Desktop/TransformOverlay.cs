@@ -16,7 +16,11 @@ using Control = Avalonia.Controls.Control;
 internal sealed class TransformOverlay : Control, ICustomHitTest
 {
     readonly EditorWindow owner;
-    public TransformOverlay(EditorWindow owner) { this.owner = owner; ClipToBounds = true; }
+    public TransformOverlay(EditorWindow owner)
+    {
+        this.owner = owner; ClipToBounds = true;
+        PointerCaptureLost += (_, _) => { if (grab is not null) { grab = null; current = start; InvalidateVisual(); } }; // cut off: back to where it was
+    }
     public record struct Values(double X, double Y, double ScaleX, double ScaleY, double Rotation);
     internal Values current, start; ClipTransform crop = new(); bool visible;
     internal int frameWidth = 1920, frameHeight = 1080;
