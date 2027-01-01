@@ -157,8 +157,13 @@ public sealed partial class EditorWindow
         long origin = playhead;
         playhead = Math.Max(0, origin - (long)Math.Round(Prefs.PreRollSeconds * timelineFps.Value)); UpdateTime(); timeline.UpdatePlayhead();
         playStopAt = Math.Min(MonitorDuration - 1, origin + (long)Math.Round(Prefs.PostRollSeconds * timelineFps.Value)); playReturnTo = origin;
-        await TogglePlay();
+        await StartPlay();
     }
+
+    long startingPlay = -1; // the play that is still loading, by its generation
+    bool PlayLoading => startingPlay == Volatile.Read(ref renderGeneration);
+    /// <summary>Starts playing, also when an earlier start is still loading (pressing play again would call that one off).</summary>
+    Task StartPlay() { InvalidatePreview(); return TogglePlay(); }
 
     async Task TogglePlay()
     {
@@ -174,10 +179,16 @@ public sealed partial class EditorWindow
             await engine.PauseAsync();
             return;
         }
+        if (PlayLoading)
+        {
+            InvalidatePreview(); playStopAt = null; // pressed again while it was still loading: it doesn't start
+            return;
+        }
         if (MonitorDuration == 0)
             return;
         InvalidatePreview();
         var generation = Volatile.Read(ref renderGeneration);
+        startingPlay = generation;
         var projectRate = timelineFps;
         FrameRate? playbackRate = projectRate.Value > 30 ? new FrameRate(30, 1) : null;
         long projectDuration = MonitorDuration;
@@ -190,7 +201,7 @@ public sealed partial class EditorWindow
                 return;
             playing = true; UpdateTransportState();
         }
-        finally { renderGate.Release(); }
+        finally { if (startingPlay == generation) startingPlay = -1; renderGate.Release(); }
         try
         {
             await engine.PlayAsync(frame =>

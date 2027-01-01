@@ -28,7 +28,11 @@ public sealed partial class EditorWindow
         var mics = await Microphones();
         if (mics.Count == 0) { status.Text = OperatingSystem.IsWindows() ? "No microphone found." : "Voice-over recording needs Windows."; return; }
         string mic = mics[0];
-        if (mics.Count > 1 && await Ask("Record voice-over", "Which microphone?", [.. mics.Take(4)]) is { } picked) mic = picked;
+        if (mics.Count > 1)
+        {
+            if (await Ask("Record voice-over", "Which microphone?", [.. mics.Take(4)]) is not { } picked) return; // closed without picking: nothing is recorded
+            mic = picked;
+        }
         var folder = Path.Combine(AssetDirectory, "voiceover"); Directory.CreateDirectory(folder);
         voiceOverPath = Path.Combine(folder, $"voiceover-{DateTime.Now:yyyyMMdd-HHmmss}.wav");
         var info = new ProcessStartInfo(FindFfmpeg()) { RedirectStandardInput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
@@ -36,7 +40,7 @@ public sealed partial class EditorWindow
         voiceOver = Process.Start(info) ?? throw new InvalidOperationException("Couldn't start ffmpeg to record.");
         _ = voiceOver.StandardError.ReadToEndAsync();
         voiceOverStart = ProgramPlayhead; voiceOverBegan = DateTime.UtcNow;
-        if (!playing) await TogglePlay();
+        if (!playing) await StartPlay();
         status.Text = $"● Recording voice-over from {mic}. Press Shift+V (or the menu item) again to stop.";
     }
 

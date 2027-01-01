@@ -111,7 +111,7 @@ public sealed partial class EditorWindow
             case Key.OemPeriod when plain && !shift: SourceEdit(insert: false); return true;
             case Key.J when plain: Shuttle(-1); return true;
             case Key.K when plain && shift: StopShuttle(); Run(PlayAround); return true;
-            case Key.K when plain && !shift: StopShuttle(); if (playing) Run(TogglePlay); return true;
+            case Key.K when plain && !shift: StopShuttle(); if (playing || PlayLoading) Run(TogglePlay); return true;
             case Key.L when plain: Shuttle(1); return true;
             case Key.Q when plain && !shift: RippleToPlayhead(true); return true;
             case Key.W when plain && !shift: RippleToPlayhead(false); return true;
@@ -201,7 +201,7 @@ public sealed partial class EditorWindow
     void Shuttle(int direction)
     {
         // Premiere: L plays, pressing again doubles speed (up to 8x); J does the same in reverse; K stops.
-        if (direction > 0 && shuttleRate <= 0 && !playing) { shuttleRate = 1; Run(TogglePlay); return; }
+        if (direction > 0 && shuttleRate <= 0 && !playing) { shuttleRate = 1; Run(StartPlay); return; }
         if (direction > 0 && shuttleRate == 1 && playing) { Run(TogglePlay); shuttleRate = 2; }
         else if (Math.Sign(shuttleRate) == direction) shuttleRate = Math.Clamp(shuttleRate * 2, -8, 8);
         else shuttleRate = direction * (direction < 0 ? 1 : 2);
