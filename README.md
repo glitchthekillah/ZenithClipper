@@ -95,3 +95,6 @@ An authorized SSH-only host can run isolated checks using `scripts/test-server.p
 
 See `docs/IPC.md` for the client protocol. See `THIRD_PARTY.md` before redistributing bundled FFmpeg.
 
+## Credits
+
+Created by glitch: idea, features, design direction and technical direction, including the choice of languages and frameworks. Code written with AI: GPT by OpenAI for the early features, and Claude by Anthropic.
