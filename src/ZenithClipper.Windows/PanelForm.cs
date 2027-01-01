@@ -391,7 +391,7 @@ public sealed class PanelForm : Form
         audio.Changed += (_, _) => UpdateAudioApply();
         audio.VolumeChanged += () => { volumeDebounce.Stop(); volumeDebounce.Start(); };
         audio.MicrophoneChanged += () => { volumeDebounce.Stop(); volumeDebounce.Start(); };
-        volumeDebounce.Tick += async (_, _) => { volumeDebounce.Stop(); await Guard(ApplyVolumesAsync); };
+        volumeDebounce.Tick += async (_, _) => { if (busy) return; volumeDebounce.Stop(); await Guard(ApplyVolumesAsync); };
         var addRow = audioSection.Add(new HRow(32));
         addRow.Add(addApp, fill: true);
         var add = addRow.Add(new ZButton("", ButtonKind.Secondary, Glyphs.Add) { IconOnly = true, AutoWidth = false, Width = Theme.S(32) });
@@ -914,9 +914,11 @@ public sealed class PanelForm : Form
     async Task ConfigureAsync(Settings next)
     {
         next.Validate();
+        string folder = clipFolder; bool picked = folder.Length > 0 && folder != settings.ClipDirectory && folder != next.ClipDirectory; // picked but not applied yet: stays picked
         var response = await EngineClient.SendAsync(new("configure", Settings: next));
         settings = baseline = response.Settings ?? next;
         LoadHome();
+        if (picked) clipFolder = folder;
         await PollAsync();
     }
 
