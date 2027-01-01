@@ -30,7 +30,7 @@ public sealed partial class EditorWindow
         foreach (var a in new[] { "--track-rect", media.Path, aw.ToString(CultureInfo.InvariantCulture), ah.ToString(CultureInfo.InvariantCulture), seq.Fps.Numerator.ToString(CultureInfo.InvariantCulture), seq.Fps.Denominator.ToString(CultureInfo.InvariantCulture),
             (clip.SourceIn + from).ToString(CultureInfo.InvariantCulture), frames.ToString(CultureInfo.InvariantCulture), rx.ToString(CultureInfo.InvariantCulture), ry.ToString(CultureInfo.InvariantCulture), rw.ToString(CultureInfo.InvariantCulture), rh.ToString(CultureInfo.InvariantCulture), output })
             info.ArgumentList.Add(a);
-        maskTracking = true; BuildInspector();
+        maskTracking = true; BuildInspector(); var destination = session;
         try
         {
             using var process = Process.Start(info) ?? throw new InvalidOperationException("Couldn't start the tracker.");
@@ -46,12 +46,13 @@ public sealed partial class EditorWindow
                 long local = (long)v[0] - clip.SourceIn; if (local < from || local >= clip.Duration) continue;
                 points.AddRange([local, Math.Round((v[1] + v[3] / 2) / aw, 5), Math.Round((v[2] + v[4] / 2) / ah, 5)]);
             }
+            CheckImportDestination(destination);
             if (points.Count == 0) throw new InvalidOperationException("The tracker couldn't follow anything in the mask. Try a larger mask around a detailed area.");
-            Change("Track mask", p => EditCommands.ChangeLinkedClip(p, p.ActiveSequenceId, clipId, c =>
+            if (!Change("Track mask", p => EditCommands.ChangeLinkedClip(p, p.ActiveSequenceId, clipId, c =>
             {
                 var keep = new List<double>(); for (int i = 0; i + 2 < c.Mask!.Track.Count; i += 3) if (c.Mask.Track[i] < from) keep.AddRange(c.Mask.Track.Skip(i).Take(3));
                 c.Mask.Track = [.. keep, .. points];
-            }));
+            }))) return;
             status.Text = $"Mask tracked across {points.Count / 3} frames.";
         }
         finally { maskTracking = false; try { File.Delete(output); } catch (IOException) { } BuildInspector(); }

@@ -126,7 +126,7 @@ public sealed partial class EditorWindow
             });
             rendered.Clear();
             Refresh(true);
-            status.Text = $"Auto captions: {cues.Count} lines added{(skipped > 0 ? $" ({skipped} sped-up or reversed clips skipped)" : "")}. Click CC to turn them off; select one to fix its text.";
+            status.Text = $"Auto captions: {cues.Count} line{(cues.Count == 1 ? "" : "s")} added{(skipped > 0 ? $" ({skipped} sped-up or reversed clip{(skipped == 1 ? "" : "s")} skipped)" : "")}. Click CC to turn them off; select one to fix its text.";
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested) { status.Text = "Auto captions cancelled."; }
         finally

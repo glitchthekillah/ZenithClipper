@@ -31,13 +31,14 @@ public sealed partial class EditorWindow
         var media = Project.Media.First(m => m.Id == clip.MediaId);
         if (media.Kind != MediaKind.Video || !File.Exists(media.Path)) { status.Text = "Scene detection works on video clips."; return; }
         if (TimeRemap.Has(clip) || clip.Reverse) { status.Text = "Turn off time remapping and reverse before detecting scenes."; return; }
-        status.Text = "Detecting scene changes…";
+        status.Text = "Detecting scene changes…"; var destination = session;
         double fps = seq.Fps.Value, start = clip.SourceIn / fps, length = clip.Duration * clip.Speed / fps;
         var times = await DetectScenes(media.Path, start, length, .35, CancellationToken.None);
+        CheckImportDestination(destination);
         var frames = times.Select(t => clip.Start + (long)Math.Round(t * fps / clip.Speed)).Where(f => f > clip.Start + 2 && f < clip.End - 2).Distinct().OrderBy(f => f).ToList();
         if (frames.Count == 0) { status.Text = "No scene changes found in this clip."; return; }
         long origin = clip.Start; var track = trackId;
-        Change("Scene edit detection", p =>
+        if (!Change("Scene edit detection", p =>
         {
             var s = p.Sequences.First(x => x.Id == p.ActiveSequenceId);
             foreach (var f in frames)
@@ -45,7 +46,7 @@ public sealed partial class EditorWindow
                 var piece = s.Tracks.First(t => t.Id == track).Clips.FirstOrDefault(c => c.Start < f && c.End > f);
                 if (piece is not null) EditCommands.Split(p, p.ActiveSequenceId, track, piece.Id, f);
             }
-        });
+        })) return;
         status.Text = $"Added {frames.Count} cut{(frames.Count == 1 ? "" : "s")} at scene changes.";
     }
 }

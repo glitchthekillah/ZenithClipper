@@ -141,7 +141,7 @@ public sealed partial class EditorWindow
                 selectedClip = track.Clips.FirstOrDefault()?.Id;
             });
             Refresh(true);
-            status.Text = $"Imported {cues.Count} captions. Text is editable in the clip inspector.";
+            status.Text = $"Imported {cues.Count} caption{(cues.Count == 1 ? "" : "s")}. Text is editable in the clip inspector.";
         }
         catch
         {
@@ -175,7 +175,7 @@ public sealed partial class EditorWindow
         if (project.Media.Where(m => !string.IsNullOrWhiteSpace(m.Path)).Any(m => string.Equals(Path.GetFullPath(m.Path), Path.GetFullPath(path), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)))
             throw new IOException("Choose a caption output different from your source media.");
         await File.WriteAllTextAsync(path, SubtitleCodec.WriteSrt(cues), new UTF8Encoding(false));
-        status.Text = $"Exported {cues.Count} captions to {path}";
+        status.Text = $"Exported {cues.Count} caption{(cues.Count == 1 ? "" : "s")} to {path}";
     }
 
     /// <summary>Caption cues of the active sequence inside [from, to), timed from <paramref name="from"/>.</summary>
