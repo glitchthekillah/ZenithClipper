@@ -28,7 +28,7 @@ try
     if (command == "check-update")
     {
         var u = await Updates.CheckAsync();
-        Console.WriteLine(u is null ? $"Up to date ({Updates.Current.ToString(3)})" : $"Update {u.Version.ToString(3)} available ({Updates.Flavor}): {u.DownloadName ?? "open " + u.PageUrl}");
+        Console.WriteLine(u is null ? Updates.Answered ? $"Up to date ({Updates.Current.ToString(3)})" : "Couldn't check for updates. Check your connection and try again." : $"Update {u.Version.ToString(3)} available ({Updates.Flavor}): {u.DownloadName ?? "open " + u.PageUrl}");
         if (u is not null && args.Contains("--download")) Console.WriteLine("Verified download: " + await Updates.DownloadAsync(u));
         return 0;
     }

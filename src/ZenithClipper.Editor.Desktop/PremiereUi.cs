@@ -151,7 +151,7 @@ public sealed partial class EditorWindow
     }
 
     List<long> EditPoints() => Sequence.Tracks.Where(t => !t.Locked).SelectMany(t => t.Clips).SelectMany(c => new[] { c.Start, c.End }).Append(0L).Distinct().Order().ToList();
-    void MarksChanged() { timeline.Rebuild(); status.Text = markIn is null && markOut is null ? "In and Out cleared." : $"In {Clock(markIn ?? 0)} · Out {(markOut is { } o ? Clock(o) : "—")}"; }
+    void MarksChanged() { timeline.Rebuild(); status.Text = markIn is null && markOut is null ? "In and Out cleared." : $"In {Clock(markIn ?? 0)} · Out {(markOut is { } o ? Clock(o) : "not set")}"; }
     void MarkClip()
     {
         var clip = Sequence.Tracks.SelectMany(t => t.Clips).FirstOrDefault(c => c.Id == selectedClip) ?? Sequence.Tracks.FirstOrDefault(t => t.Id == selectedTrack)?.Clips.FirstOrDefault(c => c.Start <= playhead && c.End > playhead);

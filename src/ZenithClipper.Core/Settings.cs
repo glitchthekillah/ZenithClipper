@@ -47,15 +47,15 @@ public sealed record Settings
     {
         if (ClipSeconds < 1 || BufferSeconds < ClipSeconds || BufferSeconds > 86400) throw new ArgumentException("Clip duration must be 1 second to 24 hours and fit inside the buffer duration.");
         if (MaxBufferMiB is < 32 or > 1048576) throw new ArgumentException("Disk buffer must be 32 MiB to 1 TiB.");
-        if (Fps is < 0 or > 1000 || Fps == 1) throw new ArgumentException("FPS must be 0 (display refresh) or 2–1000.");
+        if (Fps is < 0 or > 1000 || Fps == 1) throw new ArgumentException("FPS must be 0 (display refresh) or 2 to 1000.");
         if (OutputWidth < 0 || OutputWidth > 16384 || OutputWidth % 2 != 0) throw new ArgumentException("Output width must be 0 (native) or an even number up to 16384.");
         if (Quality is < 0 or > 51 || Monitor is < 0 or > 32) throw new ArgumentException("Invalid quality or monitor index.");
         if (CaptureApp.Length > 128 || CaptureApp.IndexOfAny(['\\', '/', ':']) >= 0) throw new ArgumentException("Invalid app to record.");
         if (!new[] { "auto", "nvenc", "qsv", "amf", "vaapi", "videotoolbox", "software" }.Contains(Encoder)) throw new ArgumentException("Unknown encoder.");
         if(WindowsCaptureBackend is not ("auto" or "desktop-duplication")) throw new ArgumentException("Unknown Windows capture backend.");
         if (string.IsNullOrWhiteSpace(ClipDirectory)) throw new ArgumentException("Choose a clip directory.");
-        if (AppVolumes is null || AppVolumes.Count > 64 || AppVolumes.Any(x => string.IsNullOrWhiteSpace(x.Key) || x.Key.Length > 128 || x.Value is < 0 or > 200)) throw new ArgumentException("App volumes must be 0–200% for at most 64 apps.");
-        if (MicrophoneVolume is < 0 or > 200) throw new ArgumentException("Microphone volume must be 0–200%.");
+        if (AppVolumes is null || AppVolumes.Count > 64 || AppVolumes.Any(x => string.IsNullOrWhiteSpace(x.Key) || x.Key.Length > 128 || x.Value is < 0 or > 200)) throw new ArgumentException("App volumes must be 0 to 200% for at most 64 apps.");
+        if (MicrophoneVolume is < 0 or > 200) throw new ArgumentException("Microphone volume must be 0 to 200%.");
         if (ExcludedApps is null || ExcludedApps.Length > 64 || ExcludedApps.Any(x => string.IsNullOrWhiteSpace(x) || x.Length > 128)) throw new ArgumentException("Invalid excluded app list.");
         if (LinuxVideoSize != "auto" && !System.Text.RegularExpressions.Regex.IsMatch(LinuxVideoSize, @"^\d{2,5}x\d{2,5}$")) throw new ArgumentException("Linux video size must be auto or look like 1920x1080.");
         HotkeySpec.Parse(ClipHotkey); HotkeySpec.Parse(PanelHotkey);
@@ -168,7 +168,7 @@ public sealed record HotkeySpec(uint Modifiers, uint Key)
         var parts = value.Split('+', StringSplitOptions.TrimEntries); uint mods = 0;
         foreach (var part in parts[..^1]) mods |= part.ToLowerInvariant() switch { "ctrl" => 2u, "shift" => 4u, "alt" => 1u, "win" => 8u, _ => throw new ArgumentException("Use Ctrl, Shift, Alt or Win modifiers.") };
         string key = parts[^1].ToUpperInvariant();
-        uint vk = key is "~" or "`" or "GRAVE" or "TILDE" ? 0xC0u : key.Length == 1 && char.IsAsciiLetterOrDigit(key[0]) ? key[0] : key.StartsWith('F') && int.TryParse(key[1..], out var f) && f is >= 1 and <= 24 ? (uint)(111 + f) : throw new ArgumentException("Use a letter, digit, ~ key or F1–F24 for hotkeys.");
+        uint vk = key is "~" or "`" or "GRAVE" or "TILDE" ? 0xC0u : key.Length == 1 && char.IsAsciiLetterOrDigit(key[0]) ? key[0] : key.StartsWith('F') && int.TryParse(key[1..], out var f) && f is >= 1 and <= 24 ? (uint)(111 + f) : throw new ArgumentException("Use a letter, digit, ~ key or F1 to F24 for hotkeys.");
         if (mods == 0) throw new ArgumentException("Hotkey needs at least one modifier.");
         return new(mods | 0x4000, vk);
     }

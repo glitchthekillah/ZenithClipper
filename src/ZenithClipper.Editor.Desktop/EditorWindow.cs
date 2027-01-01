@@ -281,7 +281,7 @@ public sealed partial class EditorWindow : Window
             graphRevision++;
             InvalidatePreview();
         }
-        Title = $"{Project.Name}{(session.Dirty ? " *" : "")} — ZenithClipper Editor";
+        Title = $"{Project.Name}{(session.Dirty ? " *" : "")} · ZenithClipper Editor";
         UpdateChrome();
         if (selectedTrack is null || !Sequence.Tracks.Any(t => t.Id == selectedTrack))
             selectedTrack = Sequence.Tracks.FirstOrDefault()?.Id;

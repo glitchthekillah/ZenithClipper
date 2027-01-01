@@ -249,7 +249,7 @@ public sealed partial class EditorWindow
         panel.Children.Add(new TextBlock { Text = "Text style" }); panel.Children.Add(styleRow);
         panel.Children.Add(new TextBlock { Text = "Text (up to 4,000 characters)" });
         panel.Children.Add(text);
-        panel.Children.Add(new TextBlock { Text = "Font size in pixels (12–256)" });
+        panel.Children.Add(new TextBlock { Text = "Font size in pixels (12 to 256)" });
         panel.Children.Add(size);
         panel.Children.Add(new TextBlock { Text = "Text color (#RRGGBB or #AARRGGBB)" });
         panel.Children.Add(color);
