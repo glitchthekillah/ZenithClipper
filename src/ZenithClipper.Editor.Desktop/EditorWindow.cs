@@ -201,7 +201,7 @@ public sealed partial class EditorWindow : Window
         autosave.Tick += (_, _) => { if (session.Dirty) try { ProjectStore.SaveAutosave(RecoveryPath(), Project); } catch (Exception ex) { status.Text = "Autosave: " + ex.Message; } };
         autosave.Start();
         Closing += (_, e) => { if (!closingApproved) { e.Cancel = true; Run(ConfirmClose); } };
-        Closed += (_, _) => { editorClosed = true; try { voiceOver?.Kill(true); } catch (InvalidOperationException) { } InvalidatePreview(); autosave.Stop(); exportCancellation?.Cancel(); engine.Dispose(); bitmap?.Dispose(); };
+        Closed += (_, _) => { editorClosed = true; try { voiceOver?.Kill(true); } catch (InvalidOperationException) { } InvalidatePreview(); autosave.Stop(); meterTimer?.Stop(); StopShuttle(); timeline.StopListening(); exportCancellation?.Cancel(); engine.Dispose(); bitmap?.Dispose(); };
     }
     Avalonia.Controls.Control MenuBar()
     {
