@@ -90,7 +90,7 @@ public static class Updates
             .Select(l => l.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries))
             .FirstOrDefault(p => p.Length == 2 && p[1].TrimStart('*').Trim() == update.DownloadName)?[0]
             ?? throw new InvalidOperationException("SHA256SUMS doesn't list " + update.DownloadName + ".");
-        string folder = Path.Combine(Path.GetTempPath(), "ZenithClipper-update"); Directory.CreateDirectory(folder);
+        string folder = UpdateFolder();
         string target = Path.Combine(folder, update.DownloadName), partial = target + ".part";
         using (var response = await Http.GetAsync(update.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancel))
         {
@@ -110,6 +110,14 @@ public static class Updates
         if (!actual.Equals(expected, StringComparison.OrdinalIgnoreCase)) { File.Delete(partial); throw new InvalidDataException("The download didn't match its published checksum, so it was discarded."); }
         File.Move(partial, target, true);
         return target;
+    }
+
+    /// <summary>Where a download waits. /tmp belongs to everybody on a Linux computer: a folder with a known name could be
+    /// made there first by somebody else, who could then swap the file after it was checked. So it gets a new one only this user can open.</summary>
+    public static string UpdateFolder()
+    {
+        if (!OperatingSystem.IsWindows()) return Directory.CreateTempSubdirectory("ZenithClipper-update-").FullName;
+        string folder = Path.Combine(Path.GetTempPath(), "ZenithClipper-update"); Directory.CreateDirectory(folder); return folder;
     }
 
     // ---- Remembered state: when we last looked, which version we already told the user about ----

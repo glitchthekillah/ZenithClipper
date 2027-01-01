@@ -256,7 +256,7 @@ static class LinuxUi
                 relaunch = Environment.ProcessPath!; break;
             }
         }
-        File.Delete(downloaded);
+        Directory.Delete(Path.GetDirectoryName(downloaded)!, true);
         try { await Control.SendAsync(new("shutdown")); } catch (Exception ex) when (ex is IOException or TimeoutException) { }
         using (Process.Start(new ProcessStartInfo(relaunch) { UseShellExecute = false, ArgumentList = { "panel" } })) { }
         Environment.Exit(0);
